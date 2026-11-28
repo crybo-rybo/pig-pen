@@ -34,9 +34,6 @@ enum class FinishReason : std::uint8_t {
   stopped,
   cancelled,
   error,
-  /// A turn ended with TurnStatus::context_exhausted: the conversation no
-  /// longer fits in the model context, and Pig Pen does not trim it.
-  context_exhausted,
 };
 
 /// @brief Who produced a transcript entry.
@@ -78,16 +75,10 @@ struct TurnRecord {
   std::string error{};
   std::uint64_t input_tokens{};
   std::uint64_t output_tokens{};
-  std::uint64_t cached_input_tokens{};
-  std::uint32_t requests{};
+  std::optional<std::uint32_t> attempts{};
   std::size_t tool_calls{};
-  /// Measured by Pig Pen, from the send of the turn to its outcome.
   std::chrono::milliseconds latency{};
-  /// Daemon time for prompt tokens that were not cached, and for generation,
-  /// summed over the requests of the turn (TurnOutcome).
-  double model_prompt_ms{};
-  double model_completion_ms{};
-  TurnToolStats tool_stats{};
+  std::optional<TurnToolStats> tool_stats{};
 };
 
 /// @brief Terminal outcome delivered to EpisodeObservers::on_episode_finished.
@@ -118,8 +109,8 @@ struct EpisodeObservers {
 ///
 /// Everything runs on the caller's thread: transport callbacks only stage a
 /// turn outcome, and the next tick() applies it. The transport must not
-/// deliver callbacks after the runner is destroyed (ToolLoopTransport only
-/// delivers from Session::pump() and is destroyed after the runner).
+/// deliver callbacks after the runner is destroyed (ScryTurnTransport only
+/// delivers from Session::pump() and disconnects on destruction).
 class EpisodeRunner final {
 public:
   /// @brief Bind the runner to a transport and an episode configuration.
