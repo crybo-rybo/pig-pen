@@ -6,14 +6,12 @@
 /// abnormal shutdown leaves a finalized record.
 #pragma once
 
-#include "core/chat_client.hpp"
 #include "core/config.hpp"
 #include "core/episode_runner.hpp"
 #include "core/events.hpp"
 
 #include <chrono>
 #include <cstddef>
-#include <cstdint>
 #include <expected>
 #include <filesystem>
 #include <fstream>
@@ -40,17 +38,13 @@ public:
     std::size_t eat{};
   };
 
-  /// @brief The JSONL format version that the header records.
-  static constexpr std::uint32_t format_version{2};
-
   /// @brief Create the log directory and file, then write the header line.
-  /// @param model What the daemon reported; its description names the file.
   /// @return The writer, or a message when the directory or file cannot be
   /// created or the header cannot be written.
   [[nodiscard]] static std::expected<std::unique_ptr<MetricsWriter>,
                                      std::string>
   create(const std::filesystem::path &log_directory, const core::Config &config,
-         const core::ModelInfo &model, std::string prompt_variant);
+         std::string prompt_variant);
 
   /// @brief Writes an incomplete "abandoned" footer if none was written yet.
   ~MetricsWriter();
@@ -59,8 +53,6 @@ public:
   MetricsWriter &operator=(const MetricsWriter &) = delete;
 
   /// @brief Append one successfully decoded world-tool invocation.
-  /// @return An error when the write fails, or when a payload is not JSON or
-  /// contains a raw line break; for a payload error, nothing is written.
   [[nodiscard]] std::expected<void, std::string>
   record_tool(const core::ToolActivity &activity);
   /// @brief Append one finished model turn.

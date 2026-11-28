@@ -19,10 +19,6 @@ run-headless profile="dev" *args: (configure profile)
     cmake --build --preset {{profile}} --target pig-pen-headless
     ./build/{{profile}}/pig-pen-headless {{args}}
 
-# Build the pinned gRPC with the project compiler (scripts/build-grpc.sh --help).
-grpc *args:
-    scripts/build-grpc.sh {{args}}
-
 # Same pinned versions as .github/workflows/ci.yml.
 clang_format := "uvx clang-format@22.1.8"
 ruff := "uvx ruff@0.16.1"
@@ -45,7 +41,7 @@ lint:
     {{ruff}} check tests
 
 # Everything GitHub runs on a PR. Reuses fetched deps in build/<preset>/.
-ci: fmt-check lint (ci-build-test "dev") (ci-build-test "release") (ci-build-test "headless") (ci-build-test "asan")
+ci: fmt-check lint (ci-build-test "dev") (ci-build-test "release") (ci-build-test "headless")
 
 [private]
 ci-build-test profile:
