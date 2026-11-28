@@ -59,7 +59,8 @@ C++23-parseable, so that the front ends can include them.
 | `world_tool_binding.cpp` | The Scry toolbox (`move`, `look`, `eat`) over `core::WorldTools`, the admission policy for world actions, and the correlation of typed transitions with Scry dispatch observations. |
 | `scry_transport.cpp` | The real `ITurnTransport`, over `scry::Harness` and `scry::Conversation`. |
 | `metrics_writer.cpp` | The JSONL header, tool, turn, and footer records as reflected records. The writer always writes a footer, also after an abnormal shutdown. |
-| `session.cpp` | Puts all of the above units into one owned object. |
+| `prompt_file.cpp` | Reads a prompt file into `core::PromptTemplates` with the Scrydantic decoder, then validates it. Absent keys keep their defaults, and unknown keys are errors. Every error starts with the file path. `encode_prompts` writes canonical JSON. |
+| `session.cpp` | Puts all of the above units into one owned object. `SessionLabels` (the prompt variant and the prompt file) goes to the log header. |
 
 Two seams make this layer testable:
 
@@ -209,11 +210,11 @@ this, the C++26 standard and `-freflection` do not go to the targets that link
 `pigpen_agent`. Both entry points, `pigpen_ui`, and `pigpen_tests` compile as
 C++23. Only `pigpen_agent` and `pigpen_reflection_tests` compile with
 reflection. For this reason, the public agent headers (`session.hpp`,
-`metrics_writer.hpp`) stay C++23-parseable.
+`metrics_writer.hpp`, `prompt_file.hpp`) stay C++23-parseable.
 
 Put code in `pigpen_agent` only when reflection replaces hand-written shape
-code there. Examples are the tool contract and toolbox, the transport, and the
-reflected JSONL records. The metrics writer encodes those records with the Scry
+code there. Examples are the tool contract and toolbox, the transport, the
+reflected JSONL records, and the prompt file decoder. The metrics writer encodes those records with the Scry
 codec, so the runtime has no other JSON library. nlohmann/json is a dependency
 only for the tests. The tests use it to parse logs and manifests independently.
 

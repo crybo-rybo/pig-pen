@@ -86,7 +86,7 @@ struct Session::Impl {
 
 std::expected<std::shared_ptr<Session>, std::string>
 Session::create(core::Config config, std::filesystem::path log_directory,
-                std::string prompt_variant) {
+                SessionLabels labels) {
   if (config.turn_budget == 0) {
     return std::unexpected("turn budget must be greater than zero");
   }
@@ -120,8 +120,7 @@ Session::create(core::Config config, std::filesystem::path log_directory,
     return std::unexpected(harness.error().message);
   }
   // Opened last so a rejected config leaves no log behind.
-  auto metrics =
-      MetricsWriter::create(log_directory, config, std::move(prompt_variant));
+  auto metrics = MetricsWriter::create(log_directory, config, labels);
   if (!metrics) {
     return std::unexpected(std::move(metrics.error()));
   }

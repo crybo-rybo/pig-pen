@@ -250,7 +250,8 @@ core::Config AppUi::config_from_controls() const {
 void AppUi::recreate_session(const bool auto_play) {
   auto created = agent::Session::create(
       config_from_controls(), "logs",
-      preset_ ? scenario_presets[*preset_].variant : "custom");
+      {.prompt_variant =
+           preset_ ? scenario_presets[*preset_].variant : "custom"});
   if (!created) {
     visible_error_ = "Could not create session: " + created.error();
     return;

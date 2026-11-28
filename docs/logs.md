@@ -25,6 +25,8 @@ the model.
 ```json
 {"type":"header","model":"acme/pig-model:Q4_K_M","base_url":"http://127.0.0.1:11434/v1",
  "temperature":0.2,"max_output_tokens":8192,"seed":42,"sampling_seed":null,"started_at":"2026-08-07T06:45:12-0400","prompt_variant":"default",
+ "prompt_file":null,"prompts":{"description":"","system":"{embodiment}\n...", ...},
+ "system_prompt":"You are an autonomous blob embodied in a walled 10 by 10 pen. ...",
  "scenario":{"grid":{"width":10,"height":10},"spawn":{"x":5,"y":5},
    "items":{"berry":6,"apple":3,"truffle":1,"toadstool":3},
    "turn_budget":2,"max_tool_rounds":8,"max_world_tool_calls_per_turn":4,
@@ -34,6 +36,9 @@ the model.
 | field | description |
 |---|---|
 | `prompt_variant` | The value of `--prompt-variant`, or the name of the GUI preset. |
+| `prompt_file` | The `--prompts` file, as given on the command line. If the run used the built-in text, the value is `null`. |
+| `prompts` | All the prompt templates that the run used. This object is a valid prompt file. Refer to [Prompt files](prompts.md#get-the-prompts-of-a-log). |
+| `system_prompt` | The system prompt that Pig Pen rendered from `prompts` and sent to the model. |
 | `temperature` | The model sampling temperature. Pig Pen records it separately from the deterministic world `seed`. |
 | `sampling_seed` | The provider sampling seed from `--sampling-seed` or the GUI. If Pig Pen did not send a sampling seed, the value is `null`. |
 | `max_output_tokens` | The token limit for each request. Pig Pen asks the provider to apply this limit. |

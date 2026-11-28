@@ -7,6 +7,8 @@
 
 #include "agent/session.hpp"
 
+#include "core/prompt.hpp"
+
 #include <catch2/catch_test_macros.hpp>
 #include <nlohmann/json.hpp>
 
@@ -93,8 +95,8 @@ TEST_CASE("session atomically owns a seeded world registered harness and "
   config.temperature = 0.2;
   std::filesystem::path log_path;
   {
-    auto created =
-        pigpen::agent::Session::create(config, directory, "test-preset");
+    auto created = pigpen::agent::Session::create(
+        config, directory, {.prompt_variant = "test-preset"});
     REQUIRE(created.has_value());
     const auto &session = *created;
     CHECK(session->config() == config);
@@ -114,6 +116,9 @@ TEST_CASE("session atomically owns a seeded world registered harness and "
   const auto header = nlohmann::json::parse(header_line);
   const auto footer = nlohmann::json::parse(footer_line);
   CHECK(header.at("prompt_variant") == "test-preset");
+  CHECK(header.at("prompt_file").is_null());
+  CHECK(header.at("system_prompt") ==
+        pigpen::core::build_system_prompt(config));
   CHECK(header.at("model") == config.model);
   CHECK(header.at("seed") == 2026);
   CHECK(header.at("temperature") == 0.2);

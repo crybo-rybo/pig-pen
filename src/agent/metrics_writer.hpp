@@ -16,10 +16,19 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 
 namespace pigpen::agent {
+
+/// @brief What the log header records about where the prompts came from.
+struct SessionLabels {
+  /// The `--prompt-variant` label or the GUI preset name.
+  std::string prompt_variant{"default"};
+  /// The prompt file as given, or empty for the built-in text.
+  std::optional<std::filesystem::path> prompt_file{};
+};
 
 /// @brief Writes one episode's JSONL log and reconciles its summary counts.
 class MetricsWriter final {
@@ -39,12 +48,15 @@ public:
   };
 
   /// @brief Create the log directory and file, then write the header line.
+  /// The header records @p labels, `config.prompts`, and the system prompt
+  /// they render.
+  /// @pre `core::validate_prompts(config.prompts)` succeeds.
   /// @return The writer, or a message when the directory or file cannot be
   /// created or the header cannot be written.
   [[nodiscard]] static std::expected<std::unique_ptr<MetricsWriter>,
                                      std::string>
   create(const std::filesystem::path &log_directory, const core::Config &config,
-         std::string prompt_variant);
+         const SessionLabels &labels = {});
 
   /// @brief Writes an incomplete "abandoned" footer if none was written yet.
   ~MetricsWriter();

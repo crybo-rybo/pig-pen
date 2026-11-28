@@ -200,7 +200,8 @@ values.
 
 `src/core/prompt.cpp` creates the system prompt. All the text that Pig Pen
 sends to the model, the system prompt and each turn instruction, comes from the
-templates in `PromptTemplates` (`src/core/prompt_templates.hpp`). The system
+templates in `PromptTemplates` (`src/core/prompt_templates.hpp`). A prompt
+file can replace them. Refer to [Prompt files](prompts.md). The system
 prompt describes these items:
 
 - the coordinate system

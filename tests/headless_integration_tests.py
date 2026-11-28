@@ -1,7 +1,8 @@
 """Drive pig-pen-headless end to end against a loopback OpenAI-compatible stub.
 
 Covers what the C++ suite cannot: the real curl/HTTP path, argv -> Config
-wiring, stdout, exit codes 0 and 5, and a JSONL log written to disk.
+wiring, stdout, exit codes 0, 2, and 5, a --prompts file, and a JSONL log
+written to disk.
 """
 
 from __future__ import annotations
@@ -341,12 +342,73 @@ def test_schema_rejection_exits_5(executable: str) -> None:
     check(subset(footer, expected_footer) == expected_footer, f"footer: {footer!r}")
 
 
+def test_prompt_file(executable: str) -> None:
+    with tempfile.TemporaryDirectory(prefix="pigpen-prompts-") as directory:
+        prompt_file = pathlib.Path(directory) / "custom.json"
+        prompt_file.write_text(
+            json.dumps({"turn_instructions": "Custom turn {turn} of {turn_budget}."})
+        )
+        completed, requests, records, _ = run(
+            executable,
+            [
+                tool_call_stream(VALID_CALL_ID, "move", {"direction": "east"}),
+                text_stream(FINAL_TEXT),
+            ],
+            "--prompts",
+            str(prompt_file),
+        )
+    output = f"stdout={completed.stdout}\nstderr={completed.stderr}"
+    check(completed.returncode == 0, f"exit {completed.returncode}\n{output}")
+    check(f'prompts="{prompt_file}"' in completed.stdout, f"session line\n{output}")
+
+    user_messages = [
+        m["content"] for m in requests[0]["messages"] if m.get("role") == "user"
+    ]
+    check(user_messages == ["Custom turn 1 of 1."], f"sent: {user_messages!r}")
+    header, *body, _ = records
+    check(header.get("prompt_file") == str(prompt_file), f"header: {header!r}")
+    check(
+        header["prompts"]["turn_instructions"]
+        == "Custom turn {turn} of {turn_budget}.",
+        f"header prompts: {header['prompts']!r}",
+    )
+    turns = [r for r in body if r["type"] == "turn"]
+    check(
+        [t["user_message"] for t in turns] == ["Custom turn 1 of 1."],
+        f"turn records: {turns!r}",
+    )
+
+
+def test_bad_prompt_file_exits_2(executable: str) -> None:
+    with tempfile.TemporaryDirectory(prefix="pigpen-prompts-") as directory:
+        prompt_file = pathlib.Path(directory) / "bad.json"
+        prompt_file.write_text(json.dumps({"turn_instructions": "Turn {turns}."}))
+        completed = subprocess.run(
+            [executable, "--model", MODEL, "--log-dir", directory]
+            + ["--prompts", str(prompt_file)],
+            capture_output=True,
+            text=True,
+            timeout=20,
+            check=False,
+        )
+        logs = list(pathlib.Path(directory).glob("*.jsonl"))
+    output = f"stdout={completed.stdout}\nstderr={completed.stderr}"
+    check(completed.returncode == 2, f"exit {completed.returncode}\n{output}")
+    expected = (
+        f"{prompt_file}: prompts.turn_instructions: unknown placeholder {{turns}}"
+    )
+    check(expected in completed.stderr, f"missing {expected!r}\n{output}")
+    check(not logs, f"a rejected prompt file wrote a log: {logs!r}")
+
+
 def main() -> int:
     if len(sys.argv) != 2:
         raise SystemExit("usage: headless_integration_tests.py PIG_PEN_HEADLESS")
     executable = str(pathlib.Path(sys.argv[1]).resolve())
     test_valid_move(executable)
     test_schema_rejection_exits_5(executable)
+    test_prompt_file(executable)
+    test_bad_prompt_file_exits_2(executable)
     return 0
 
 

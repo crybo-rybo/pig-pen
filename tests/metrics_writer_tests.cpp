@@ -1,8 +1,12 @@
 /// @file metrics_writer_tests.cpp
-/// @brief Covers JSONL header/tool/turn/footer reconciliation, the incomplete
-/// "abandoned" footer emitted on destruction, and footer finality.
+/// @brief Covers JSONL header/tool/turn/footer reconciliation, the prompts
+/// that the header records, the incomplete "abandoned" footer emitted on
+/// destruction, and footer finality.
 
 #include "agent/metrics_writer.hpp"
+
+#include "agent/prompt_file.hpp"
+#include "core/prompt.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <nlohmann/json.hpp>
@@ -45,8 +49,7 @@ TEST_CASE("metrics log contains a reconcilable header tool turn and footer") {
   config.turn_budget = 2;
   config.temperature = 0.5;
   config.sampling_seed = 7;
-  auto created =
-      pigpen::agent::MetricsWriter::create(directory, config, "default");
+  auto created = pigpen::agent::MetricsWriter::create(directory, config);
   REQUIRE(created.has_value());
   auto writer = std::move(*created);
   const auto path = writer->path();
@@ -103,6 +106,8 @@ TEST_CASE("metrics log contains a reconcilable header tool turn and footer") {
   REQUIRE(records.front().at("max_output_tokens") == config.max_output_tokens);
   REQUIRE(records.front().at("scenario").at("max_world_tool_calls_per_turn") ==
           4);
+  CHECK(records.front().at("prompt_variant") == "default");
+  CHECK(records.front().at("prompt_file").is_null());
   REQUIRE(records[1].at("type") == "tool");
   REQUIRE(records[1].at("args") == nlohmann::json::object());
   REQUIRE(records[1].at("action_executed") == true);
@@ -132,10 +137,39 @@ TEST_CASE("metrics log contains a reconcilable header tool turn and footer") {
   std::filesystem::remove_all(directory, ignored);
 }
 
+TEST_CASE("metrics header records the prompt file templates and system "
+          "prompt") {
+  const auto directory = test_directory();
+  pigpen::core::Config config;
+  config.known_item_values = false;
+  config.prompts.description = "header test";
+  config.prompts.limits = "Only {turn_budget} turns; braces {{ stay }}.";
+  const std::filesystem::path prompt_file{"prompts/header-test.json"};
+  auto created = pigpen::agent::MetricsWriter::create(
+      directory, config,
+      {.prompt_variant = "file-test", .prompt_file = prompt_file});
+  REQUIRE(created.has_value());
+  const auto path = (*created)->path();
+  created->reset();
+
+  const auto header = read_records(path).front();
+  CHECK(header.at("prompt_variant") == "file-test");
+  CHECK(header.at("prompt_file") == prompt_file.string());
+  CHECK(header.at("system_prompt") ==
+        pigpen::core::build_system_prompt(config));
+  const auto prompts =
+      pigpen::agent::decode_prompts(header.at("prompts").dump());
+  REQUIRE(prompts);
+  CHECK(*prompts == config.prompts);
+
+  std::error_code ignored;
+  std::filesystem::remove_all(directory, ignored);
+}
+
 TEST_CASE("destroying an unfinished writer still emits an incomplete footer") {
   const auto directory = test_directory();
-  auto created = pigpen::agent::MetricsWriter::create(
-      directory, pigpen::core::Config{}, "default");
+  auto created =
+      pigpen::agent::MetricsWriter::create(directory, pigpen::core::Config{});
   REQUIRE(created.has_value());
   const auto path = (*created)->path();
   REQUIRE((*created)
@@ -162,7 +196,8 @@ TEST_CASE("destroying an unfinished writer still emits an incomplete footer") {
 TEST_CASE("metrics log rejects a tool payload that is not JSON") {
   const auto directory = test_directory();
   auto created = pigpen::agent::MetricsWriter::create(
-      directory, pigpen::core::Config{}, "invalid-payload-test");
+      directory, pigpen::core::Config{},
+      {.prompt_variant = "invalid-payload-test"});
   REQUIRE(created.has_value());
   auto writer = std::move(*created);
   const auto path = writer->path();
@@ -187,7 +222,8 @@ TEST_CASE("metrics log rejects a tool payload that is not JSON") {
 TEST_CASE("metrics footer is final and cannot be duplicated") {
   const auto directory = test_directory();
   auto created = pigpen::agent::MetricsWriter::create(
-      directory, pigpen::core::Config{}, "finalization-test");
+      directory, pigpen::core::Config{},
+      {.prompt_variant = "finalization-test"});
   REQUIRE(created.has_value());
   auto writer = std::move(*created);
   const auto path = writer->path();

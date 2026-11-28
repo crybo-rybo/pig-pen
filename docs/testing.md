@@ -48,7 +48,8 @@ items:
 | `tests/scry_transport_tests.cpp` | These tests use `scry::testing::ScriptedServer`, so each scripted turn goes through libcurl and HTTP. They test compile-time reflected schemas, the public Scry encoder, and standalone registry manifests. They test native call budgets across batches and turns, and decode errors that the model sees. They test exact dispatch payloads and identity, and side effects of a dispatch failure and of shutdown. They also test admission after objective completion and log failure, history preservation at the round limit, cancellation, and transport lifetime. They test attempt counts after retries, cancellation, and round limits, including a provider failure after a tool round. They check the HTTP status, provider error code, and request ID in a turn error. |
 | `tests/prompt_tests.cpp` | config defaults, and that each prompt flag does what it claims. This includes hidden rewards, and the separation of automatic recovery instructions from human guidance. |
 | `tests/episode_runner_tests.cpp` | the turn loop with a scripted transport: budget exhaustion, pause and resume, a stop that cancels an active turn, objective completion, terminal errors and log errors, and queued human input |
-| `tests/metrics_writer_tests.cpp` | header, tool, turn, and footer reconciliation, the incomplete footer at destruction, and footer finality |
+| `tests/prompt_file_tests.cpp` | `prompts/default.json` is the built-in text, `prompts/terse.json` changes only its two templates, the encode and decode round trip, and errors that name the file and the field (an unknown key, a value that is not a string, malformed JSON, a bad placeholder, a missing file) |
+| `tests/metrics_writer_tests.cpp` | header, tool, turn, and footer reconciliation, the prompt fields of the header, the incomplete footer at destruction, and footer finality |
 | `tests/session_tests.cpp` | config rejection, and that a session atomically owns a seeded world and a registered tool harness |
 | `tests/world_animation_tests.cpp` | how the typed activity feed becomes an ordered visual timeline, with a time that the caller supplies |
 | `tests/gui_options_tests.cpp` | GUI startup parser for model and endpoint arguments. This includes the two value syntaxes and input that is not valid. |
@@ -60,7 +61,9 @@ items:
   curl path. It tests how the CLI reads argv (with `--sampling-seed`), and
   the tool result that goes back to the provider. It also tests stdout, the
   JSONL log on disk, and the exit codes. Exit code `0` is for a valid `move`, and exit code `5` is for
-  only a schema-invalid call.
+  only a schema-invalid call. A `--prompts` file must change the turn
+  message and the log header, and a file with a bad placeholder must give exit
+  code `2`.
 - `pigpen_headless_help`: makes sure that `--help` exits with code 0.
 - `pigpen_headless_requires_model`, `pigpen_headless_rejects_invalid_bounds`
   (`--max-tool-rounds 65`), `pigpen_headless_rejects_invalid_temperature`
