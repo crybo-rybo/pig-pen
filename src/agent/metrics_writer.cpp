@@ -97,7 +97,9 @@ struct [[= scrydantic::tag{"header"}]] HeaderRecord {
   std::string_view model{};
   std::string_view base_url{};
   double temperature{};
+  std::optional<double> top_p{};
   std::uint32_t max_output_tokens{};
+  core::ReasoningMode reasoning_mode{};
   std::uint64_t seed{};
   std::optional<std::uint32_t> sampling_seed{};
   std::string_view started_at{};
@@ -139,6 +141,7 @@ struct [[= scrydantic::tag{"turn"}]] TurnLogRecord {
   std::size_t tool_calls{};
   std::optional<core::TurnToolStats> scry_tools{};
   bool zero_tool_turn{};
+  bool output_truncated{};
   std::int64_t latency_ms{};
 };
 
@@ -239,7 +242,9 @@ MetricsWriter::create(const std::filesystem::path &log_directory,
       .model = config.model,
       .base_url = config.base_url,
       .temperature = config.temperature,
+      .top_p = config.top_p,
       .max_output_tokens = config.max_output_tokens,
+      .reasoning_mode = config.reasoning_mode,
       .seed = config.seed,
       .sampling_seed = config.sampling_seed,
       .started_at = started_at,
@@ -340,6 +345,7 @@ MetricsWriter::record_turn(const core::TurnRecord &record) {
           .scry_tools = record.tool_stats,
           .zero_tool_turn = record.status == core::TurnStatus::completed &&
                             record.tool_calls == 0U,
+          .output_truncated = record.output_truncated,
           .latency_ms = record.latency.count(),
       });
 }

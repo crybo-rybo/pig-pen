@@ -60,14 +60,18 @@ time from the declarations in `tool_contract.hpp` and `tool_responses.hpp`:
   arguments. It does not ignore them.
 
 A decoded world-tool call is a call that Scry admits and decodes. Each decoded
-call returns a flat reflected world result. This result has an `ok` field and
-the fields of the tool, as shown below. For the call budget and the round limit
-of each turn, refer to [Tool errors and limits](#tool-errors-and-limits).
+call returns a flat reflected wire result. This result has an `ok` field,
+`calls_remaining_this_turn` (how many tool requests remain in the turn's budget
+after this call), and the non-null fields of the tool, as shown below. Disengaged
+optional fields are omitted instead of emitted as `null`. For the call budget
+and the round limit of each turn, refer to
+[Tool errors and limits](#tool-errors-and-limits).
 
 ### `look(direction)`
 
 `look` scans all cells from the blob to the wall in one direction. It marks
-all these cells as observed.
+all these cells as observed, and returns only occupied cells together with their
+exact grid coordinates.
 
 Example arguments:
 
@@ -79,15 +83,18 @@ Example result:
 
 ```json
 {
-  "cells": [{"distance": 1, "item": null}, {"distance": 2, "item": "berry"}],
+  "calls_remaining_this_turn": 3,
   "direction": "north",
+  "items": [{"distance": 2, "item": "berry", "position": {"x": 5, "y": 7}}],
   "ok": true,
   "wall_at_distance": 5
 }
 ```
 
-`cells` never includes the cell of the blob. `distance` starts at 1.
-`wall_at_distance` is the distance of the last visible cell plus one.
+`items` omits empty cells and never includes the cell of the blob. `distance`
+starts at 1. `wall_at_distance` is the distance of the last visible cell plus
+one, so an empty `items` array means every cell from `1` through
+`wall_at_distance - 1` is empty.
 
 ### `move(direction)`
 
@@ -100,10 +107,10 @@ Example result:
 
 ```json
 {
+  "calls_remaining_this_turn": 2,
   "item_here": "apple",
   "ok": true,
-  "position": {"x": 5, "y": 6},
-  "reason": null
+  "position": {"x": 5, "y": 6}
 }
 ```
 
@@ -112,7 +119,7 @@ can recover. It is not an error:
 
 ```json
 {
-  "item_here": null,
+  "calls_remaining_this_turn": 1,
   "ok": false,
   "position": {"x": 5, "y": 9},
   "reason": "wall"
@@ -129,8 +136,8 @@ Example result when the cell has an item:
 ```json
 {
   "ate": "truffle",
+  "calls_remaining_this_turn": 0,
   "ok": true,
-  "reason": null,
   "reward": 10,
   "score": 11
 }
@@ -140,11 +147,9 @@ Example result when the cell is empty:
 
 ```json
 {
-  "ate": null,
+  "calls_remaining_this_turn": 2,
   "ok": false,
-  "reason": "nothing_here",
-  "reward": null,
-  "score": null
+  "reason": "nothing_here"
 }
 ```
 
@@ -195,7 +200,7 @@ values.
 | flag | CLI | effect |
 |---|---|---|
 | `known_item_values` | `--hidden-values` sets it to off | On: the system prompt shows the full reward table. Off: the system prompt says that the values are hidden, and that the model can find them only from the tool feedback. |
-| `reward_feedback` | `--no-reward-feedback` sets it to off | On: a successful `eat` returns the numeric `reward` and `score`. Off: these fields stay in the response, but their values are `null`. |
+| `reward_feedback` | `--no-reward-feedback` sets it to off | On: a successful `eat` returns the numeric `reward` and `score`. Off: these fields are omitted from the response. |
 | `opaque_look` | `--opaque-look` sets it to on | On: `look` shows an occupied cell as `"something"`, and does not name the item. |
 
 `src/core/prompt.cpp` creates the system prompt. All the text that Pig Pen

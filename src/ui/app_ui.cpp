@@ -196,6 +196,9 @@ AppUi::AppUi(const core::Config &initial_config,
     : controls_{initial_config},
       turn_budget_{static_cast<int>(initial_config.turn_budget)},
       max_tool_rounds_{static_cast<int>(initial_config.max_tool_rounds)},
+      max_output_tokens_{static_cast<int>(initial_config.max_output_tokens)},
+      use_top_p_{initial_config.top_p.has_value()},
+      top_p_{initial_config.top_p.value_or(1.0)},
       use_sampling_seed_{initial_config.sampling_seed.has_value()},
       sampling_seed_{initial_config.sampling_seed.value_or(0U)},
       prompt_file_{std::move(initial_prompt_file)} {
@@ -245,6 +248,8 @@ core::Config AppUi::config_from_controls() const {
   config.model = trim(controls_.model);
   config.turn_budget = static_cast<decltype(config.turn_budget)>(turn_budget_);
   config.max_tool_rounds = static_cast<std::uint32_t>(max_tool_rounds_);
+  config.max_output_tokens = static_cast<std::uint32_t>(max_output_tokens_);
+  config.top_p = use_top_p_ ? std::optional{top_p_} : std::nullopt;
   config.sampling_seed =
       use_sampling_seed_ ? std::optional{sampling_seed_} : std::nullopt;
   return config;
@@ -715,10 +720,41 @@ void AppUi::draw_controls_panel() {
   ImGui::InputInt("Tool rounds / turn", &max_tool_rounds_);
   max_tool_rounds_ = std::clamp(max_tool_rounds_, 1,
                                 static_cast<int>(core::tool_rounds_limit));
+  ImGui::InputInt("Max output tokens", &max_output_tokens_, 256, 1024);
+  max_output_tokens_ = std::clamp(
+      max_output_tokens_, 1, static_cast<int>(core::max_output_tokens_limit));
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("Output token limit per request; applies on Reset.");
+  }
   ImGui::InputDouble("Temperature", &controls_.temperature, 0.1, 0.5, "%.2f");
   controls_.temperature = std::clamp(controls_.temperature, 0.0, 2.0);
   if (ImGui::IsItemHovered()) {
     ImGui::SetTooltip("Sampling control from 0.0 to 2.0; applies on Reset.");
+  }
+  ImGui::Checkbox("##use_top_p", &use_top_p_);
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("Send nucleus sampling top_p; applies on Reset.");
+  }
+  ImGui::SameLine();
+  ImGui::BeginDisabled(!use_top_p_);
+  ImGui::InputDouble("Top-p", &top_p_, 0.05, 0.1, "%.2f");
+  top_p_ = std::clamp(top_p_, 0.0, 1.0);
+  ImGui::EndDisabled();
+  if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+    ImGui::SetTooltip(
+        "Nucleus sampling parameter from 0.0 to 1.0; applies on Reset.");
+  }
+  bool disable_reasoning =
+      controls_.reasoning_mode == core::ReasoningMode::disabled;
+  if (ImGui::Checkbox("Disable reasoning", &disable_reasoning)) {
+    controls_.reasoning_mode = disable_reasoning
+                                   ? core::ReasoningMode::disabled
+                                   : core::ReasoningMode::provider_default;
+  }
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip(
+        "Send reasoning_effort=none on OpenAI-compatible servers; uncheck to "
+        "use the server default. Applies on Reset.");
   }
   ImGui::Checkbox("##use_sampling_seed", &use_sampling_seed_);
   if (ImGui::IsItemHovered()) {

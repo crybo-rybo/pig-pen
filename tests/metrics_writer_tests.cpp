@@ -48,6 +48,8 @@ TEST_CASE("metrics log contains a reconcilable header tool turn and footer") {
   config.seed = 42;
   config.turn_budget = 2;
   config.temperature = 0.5;
+  config.top_p = 0.85;
+  config.reasoning_mode = pigpen::core::ReasoningMode::provider_default;
   config.sampling_seed = 7;
   auto created = pigpen::agent::MetricsWriter::create(directory, config);
   REQUIRE(created.has_value());
@@ -102,6 +104,8 @@ TEST_CASE("metrics log contains a reconcilable header tool turn and footer") {
   REQUIRE(records.front().at("type") == "header");
   REQUIRE(records.front().at("seed") == 42);
   REQUIRE(records.front().at("temperature") == 0.5);
+  REQUIRE(records.front().at("top_p") == 0.85);
+  REQUIRE(records.front().at("reasoning_mode") == "provider_default");
   REQUIRE(records.front().at("sampling_seed") == 7);
   REQUIRE(records.front().at("max_output_tokens") == config.max_output_tokens);
   REQUIRE(records.front().at("scenario").at("max_world_tool_calls_per_turn") ==
@@ -120,6 +124,7 @@ TEST_CASE("metrics log contains a reconcilable header tool turn and footer") {
   REQUIRE(records[2].at("type") == "turn");
   REQUIRE(records[2].at("tool_calls") == 1);
   REQUIRE(records[2].at("zero_tool_turn") == false);
+  REQUIRE(records[2].at("output_truncated") == false);
   CHECK(records[2].at("attempts") == 3);
   CHECK(records[2].at("scry_tools") ==
         nlohmann::json{{"rounds", 2},

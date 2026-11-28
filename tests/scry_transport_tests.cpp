@@ -141,7 +141,8 @@ TEST_CASE(
   const auto moved = tools.move(pigpen::world::Direction::east);
   const auto arguments = scrydantic::encode(pigpen::agent::DirectionArguments{
       .direction = pigpen::world::Direction::east});
-  const auto response = scrydantic::encode(moved);
+  const auto wire = pigpen::agent::to_wire(moved, 3U);
+  const auto response = scrydantic::encode(wire);
 
   REQUIRE(arguments.has_value());
   REQUIRE(response.has_value());
@@ -149,7 +150,8 @@ TEST_CASE(
   const auto response_json = nlohmann::json::parse(response->text);
   CHECK(response_json.at("ok") == true);
   CHECK(response_json.at("position") == nlohmann::json{{"x", 6}, {"y", 5}});
-  CHECK(response_json.at("reason").is_null());
+  CHECK(response_json.at("calls_remaining_this_turn") == 3);
+  CHECK_FALSE(response_json.contains("reason"));
   CHECK_FALSE(response_json.contains("result"));
 }
 
@@ -220,6 +222,12 @@ TEST_CASE("Scry bounds requested calls across batches and resets each turn") {
   CHECK(activity.index == 1);
   CHECK(activity.arguments_json == run.calls[3].arguments.text);
   CHECK(activity.result_json == run.calls[3].result.text);
+  // Call 0 (bad args) spent 1 slot, so call 1 ("first") reports 2 remaining;
+  // call 2 (unknown "fly") spent slot 3, so call 3 ("second") reports 0.
+  CHECK(nlohmann::json::parse(run.activities[0].result_json)
+            .at("calls_remaining_this_turn") == 2);
+  CHECK(nlohmann::json::parse(run.activities[1].result_json)
+            .at("calls_remaining_this_turn") == 0);
   const auto requests = run.server.requests();
   REQUIRE(requests.size() == 3);
   const auto body = nlohmann::json::parse(requests.back().body);
@@ -248,6 +256,8 @@ TEST_CASE("Scry bounds requested calls across batches and resets each turn") {
   CHECK(run.activities.back().scry_turn_id !=
         run.activities.front().scry_turn_id);
   CHECK(run.activities.back().round == 1);
+  CHECK(nlohmann::json::parse(run.activities.back().result_json)
+            .at("calls_remaining_this_turn") == 3);
   CHECK(run.world.position() == (pigpen::world::Position{6, 5}));
 }
 
@@ -505,19 +515,64 @@ TEST_CASE("provider failure after a tool round keeps request identity and "
   CHECK(run.conversation.messages().empty());
 }
 
-TEST_CASE("truncated Scry completions remain terminal Pig Pen errors") {
+TEST_CASE("top_p and reasoning_mode are forwarded to the provider request") {
+  const auto send_with = [](pigpen::core::Config config) {
+    ScriptedWorld run{config};
+    run.enqueue(openai_text_stream("Configured."));
+    run.send();
+    run.finish();
+    REQUIRE(run.outcome->status == TurnStatus::completed);
+    const auto requests = run.server.requests();
+    REQUIRE(requests.size() == 1);
+    return nlohmann::json::parse(requests.front().body);
+  };
+
+  const auto defaults = send_with({});
+  CHECK_FALSE(defaults.contains("top_p"));
+  CHECK(defaults.at("reasoning_effort") == "none");
+  CHECK(defaults.at("max_tokens") == 2'048);
+
+  pigpen::core::Config custom;
+  custom.top_p = 0.8;
+  custom.max_output_tokens = 512;
+  custom.reasoning_mode = pigpen::core::ReasoningMode::provider_default;
+  const auto configured = send_with(custom);
+  CHECK(configured.at("top_p") == 0.8);
+  CHECK(configured.at("max_tokens") == 512);
+  CHECK_FALSE(configured.contains("reasoning_effort"));
+}
+
+TEST_CASE("truncated Scry completions recover cleanly without aborting") {
   ScriptedWorld run;
-  auto body = openai_text_stream("Incomplete.");
-  const auto pos = body.find(R"("finish_reason":"stop")");
-  REQUIRE(pos != std::string::npos);
-  body.replace(pos, std::string{R"("finish_reason":"stop")"}.size(),
-               R"("finish_reason":"length")");
-  run.enqueue(std::move(body));
+  auto truncated_text = [](const std::string &text) {
+    auto body = openai_text_stream(text);
+    const auto pos = body.find(R"("finish_reason":"stop")");
+    REQUIRE(pos != std::string::npos);
+    body.replace(pos, std::string{R"("finish_reason":"stop")"}.size(),
+                 R"("finish_reason":"length")");
+    return body;
+  };
+
+  run.enqueue(openai_tool_stream({
+      {.id = "executed",
+       .name = "move",
+       .arguments = R"({"direction":"east"})"},
+  }));
+  run.enqueue(truncated_text("Moved east and started rambling"));
   run.send();
   run.finish();
-  CHECK(run.outcome->status == TurnStatus::error);
-  CHECK(run.outcome->attempts == 1);
-  CHECK(run.outcome->error.find("output-token limit") != std::string::npos);
+  REQUIRE(run.outcome->status == TurnStatus::completed);
+  CHECK(run.outcome->output_truncated);
+  CHECK(run.outcome->error.empty());
+  CHECK(run.outcome->attempts == 2);
+  CHECK(run.world.position() == (pigpen::world::Position{6, 5}));
+  REQUIRE(run.activities.size() == 1);
+
+  run.enqueue(openai_text_stream("Recovered on next turn."));
+  run.send();
+  run.finish();
+  REQUIRE(run.outcome->status == TurnStatus::completed);
+  CHECK_FALSE(run.outcome->output_truncated);
 }
 
 TEST_CASE("world side effects remain observable if Scry cannot post a result") {

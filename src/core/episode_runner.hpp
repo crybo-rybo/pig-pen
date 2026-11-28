@@ -81,6 +81,7 @@ struct TurnRecord {
   std::size_t tool_calls{};
   std::chrono::milliseconds latency{};
   std::optional<TurnToolStats> tool_stats{};
+  bool output_truncated{false};
 };
 
 /// @brief Terminal outcome delivered to EpisodeObservers::on_episode_finished.

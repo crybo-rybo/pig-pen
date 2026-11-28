@@ -81,7 +81,8 @@ TEST_CASE("Move returns a fixed typed result for success and wall failure") {
   CHECK(world.position() == before_wall);
 }
 
-TEST_CASE("Look returns a typed complete ray and supports opaque items") {
+TEST_CASE("Look returns sparse items with coordinates and supports opaque "
+          "items") {
   constexpr std::uint64_t seed = 73;
   World visible_world{seed};
   const auto placement = visible_world.items().front();
@@ -91,11 +92,15 @@ TEST_CASE("Look returns a typed complete ray and supports opaque items") {
 
   const auto visible = visible_tools.look(viewpoint.direction);
   REQUIRE(visible.ok);
-  REQUIRE_FALSE(visible.cells.empty());
-  REQUIRE(visible.cells.front().item);
-  CHECK(*visible.cells.front().item ==
-        pigpen::world::item_name(placement.item));
-  CHECK(visible.wall_at_distance == static_cast<int>(visible.cells.size()) + 1);
+  REQUIRE_FALSE(visible.items.empty());
+  CHECK(visible.items.front().distance == 1);
+  CHECK(visible.items.front().position == placement.position);
+  CHECK(visible.items.front().item == pigpen::world::item_name(placement.item));
+  const auto expected_wall = viewpoint.direction == Direction::east
+                                 ? World::width - viewpoint.position.x
+                                 : viewpoint.position.x + 1;
+  CHECK(visible.wall_at_distance == expected_wall);
+  CHECK(static_cast<int>(visible.items.size()) < visible.wall_at_distance - 1);
 
   World opaque_world{seed};
   move_to(opaque_world, viewpoint.position);
@@ -104,8 +109,10 @@ TEST_CASE("Look returns a typed complete ray and supports opaque items") {
   WorldTools opaque_tools{opaque_world, config};
   const auto opaque = opaque_tools.look(viewpoint.direction);
   REQUIRE(opaque.ok);
-  REQUIRE(opaque.cells.front().item);
-  CHECK(*opaque.cells.front().item == "something");
+  REQUIRE_FALSE(opaque.items.empty());
+  CHECK(opaque.items.front().distance == 1);
+  CHECK(opaque.items.front().position == placement.position);
+  CHECK(opaque.items.front().item == "something");
 }
 
 TEST_CASE(

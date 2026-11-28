@@ -208,10 +208,9 @@ def test_valid_move(executable: str) -> None:
     )
 
     result = {
-        "item_here": None,
+        "calls_remaining_this_turn": 3,
         "ok": True,
         "position": {"x": 6, "y": 5},
-        "reason": None,
     }
     message = only_tool_message(requests[1])
     check(message.get("tool_call_id") == VALID_CALL_ID, f"lost call id: {message!r}")
@@ -401,6 +400,43 @@ def test_bad_prompt_file_exits_2(executable: str) -> None:
     check(not logs, f"a rejected prompt file wrote a log: {logs!r}")
 
 
+def test_sampling_and_reasoning_options(executable: str) -> None:
+    completed, requests, records, _ = run(
+        executable,
+        [
+            tool_call_stream(VALID_CALL_ID, "move", {"direction": "east"}),
+            text_stream(FINAL_TEXT),
+        ],
+        "--max-output-tokens",
+        "512",
+        "--top-p",
+        "0.8",
+        "--reasoning-mode",
+        "provider_default",
+    )
+    output = f"stdout={completed.stdout}\nstderr={completed.stderr}"
+    check(completed.returncode == 0, f"exit {completed.returncode}\n{output}")
+    check(
+        all(body.get("max_tokens") == 512 for body in requests),
+        f"max_tokens not forwarded: {requests!r}",
+    )
+    check(
+        all(body.get("top_p") == 0.8 for body in requests),
+        f"top_p not forwarded: {requests!r}",
+    )
+    check(
+        all("reasoning_effort" not in body for body in requests),
+        f"provider_default still sent reasoning_effort: {requests!r}",
+    )
+    header = records[0]
+    check(header.get("max_output_tokens") == 512, f"header: {header!r}")
+    check(header.get("top_p") == 0.8, f"header: {header!r}")
+    check(
+        header.get("reasoning_mode") == "provider_default",
+        f"header: {header!r}",
+    )
+
+
 def main() -> int:
     if len(sys.argv) != 2:
         raise SystemExit("usage: headless_integration_tests.py PIG_PEN_HEADLESS")
@@ -409,6 +445,7 @@ def main() -> int:
     test_schema_rejection_exits_5(executable)
     test_prompt_file(executable)
     test_bad_prompt_file_exits_2(executable)
+    test_sampling_and_reasoning_options(executable)
     return 0
 
 

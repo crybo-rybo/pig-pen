@@ -55,7 +55,7 @@ C++23-parseable, so that the front ends can include them.
 
 | unit | responsibility |
 |---|---|
-| `tool_contract.hpp` | The annotated `DirectionArguments`, and the checks that all argument types and response types are reflectable. This file and `core/tool_responses.hpp` together are the contract with the model. |
+| `tool_contract.hpp` | The annotated `DirectionArguments`, the `skip_null` wire response envelopes (which omit disengaged optionals and include `calls_remaining_this_turn`), and the checks that all argument and response types are reflectable. This file and `core/tool_responses.hpp` together are the contract with the model. |
 | `world_tool_binding.cpp` | The Scry toolbox (`move`, `look`, `eat`) over `core::WorldTools`, the admission policy for world actions, and the correlation of typed transitions with Scry dispatch observations. |
 | `scry_transport.cpp` | The real `ITurnTransport`, over `scry::Harness` and `scry::Conversation`. |
 | `metrics_writer.cpp` | The JSONL header, tool, turn, and footer records as reflected records. The writer always writes a footer, also after an abnormal shutdown. |
@@ -143,8 +143,8 @@ still available. Then it cancels and disconnects the transport.
 
 Clients examine the runner through a const view, and control it through
 `Session`. Scry validates the provider configuration before Pig Pen opens a
-log. Pig Pen adds only its upper limits for the episode budget and the tool
-rounds.
+log. Pig Pen adds its upper limits for the episode budget, tool rounds, and max
+output tokens.
 
 ### The front ends pump the session
 

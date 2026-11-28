@@ -9,6 +9,7 @@
 
 #include <scry/scry.hpp>
 
+#include <cstdint>
 #include <functional>
 #include <optional>
 
@@ -41,19 +42,21 @@ public:
 
   // clang-format off: keep each P3394 annotation on its own line.
   [[= scrydantic::tool{"Move one cell north, south, east, or west."}]]
-  core::MoveToolResponse move(const scry::ToolCallContext &context,
-                        DirectionArguments arguments);
+  MoveToolWireResponse move(const scry::ToolCallContext &context,
+                            DirectionArguments arguments);
   [[= scrydantic::tool{"Scan every cell in one direction to the wall."}]]
-  core::LookToolResponse look(const scry::ToolCallContext &context,
-                        DirectionArguments arguments);
+  LookToolWireResponse look(const scry::ToolCallContext &context,
+                            DirectionArguments arguments);
   [[= scrydantic::tool{"Eat the item on the current cell, if present."}]]
-  core::EatToolResponse eat(const scry::ToolCallContext &context);
+  EatToolWireResponse eat(const scry::ToolCallContext &context);
   // clang-format on
 
   /// Called only for decoded, admitted world actions.
   std::function<void(core::ToolActivity)> on_activity{};
 
 private:
+  [[nodiscard]] std::uint32_t
+  consume_turn_request(std::uint64_t scry_turn_id) noexcept;
   core::ToolActivity &stage(const scry::ToolCallContext &context,
                             core::ToolKind kind, core::ToolOutcome outcome,
                             world::Position before);
@@ -61,6 +64,8 @@ private:
   world::World &world_;
   core::WorldTools tools_;
   std::optional<core::ToolActivity> pending_{};
+  std::optional<std::uint64_t> active_scry_turn_id_{};
+  std::uint32_t turn_requests_used_{};
 };
 
 } // namespace pigpen::agent

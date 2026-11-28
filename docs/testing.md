@@ -45,7 +45,7 @@ items:
 |---|---|
 | `tests/world_tests.cpp` | Grid constants, item placement from the seed, movement, and wall failures. `look` rays, the `eat` action, and the score. The end of positive items, and seed determinism with `World::dump()`. |
 | `tests/world_tools_tests.cpp` | flat typed responses, and the `opaque_look` and `reward_feedback` toggles |
-| `tests/scry_transport_tests.cpp` | These tests use `scry::testing::ScriptedServer`, so each scripted turn goes through libcurl and HTTP. They test compile-time reflected schemas, the public Scry encoder, and standalone registry manifests. They test native call budgets across batches and turns, and decode errors that the model sees. They test exact dispatch payloads and identity, and side effects of a dispatch failure and of shutdown. They also test admission after objective completion and log failure, history preservation at the round limit, cancellation, and transport lifetime. They test attempt counts after retries, cancellation, and round limits, including a provider failure after a tool round. They check the HTTP status, provider error code, and request ID in a turn error. |
+| `tests/scry_transport_tests.cpp` | These tests use `scry::testing::ScriptedServer`, so each scripted turn goes through libcurl and HTTP. They test compile-time reflected schemas, `skip_null` wire response encoding, `calls_remaining_this_turn` accounting, and standalone registry manifests. They test native call budgets across batches and turns, decode errors that the model sees, `top_p` and `reasoning_mode` forwarding, and recoverable `FinishReason::length` truncation. They test exact dispatch payloads and identity, and side effects of a dispatch failure and of shutdown. They also test admission after objective completion and log failure, history preservation at the round limit, cancellation, and transport lifetime. They test attempt counts after retries, cancellation, and round limits, including a provider failure after a tool round. They check the HTTP status, provider error code, and request ID in a turn error. |
 | `tests/prompt_tests.cpp` | config defaults, and that each prompt flag does what it claims. This includes hidden rewards, and the separation of automatic recovery instructions from human guidance. |
 | `tests/episode_runner_tests.cpp` | the turn loop with a scripted transport: budget exhaustion, pause and resume, a stop that cancels an active turn, objective completion, terminal errors and log errors, and queued human input |
 | `tests/prompt_file_tests.cpp` | `prompts/default.json` is the built-in text, `prompts/terse.json` changes only its two templates, the encode and decode round trip, and errors that name the file and the field (an unknown key, a value that is not a string, malformed JSON, a bad placeholder, a missing file) |
@@ -58,7 +58,8 @@ items:
 
 - `pigpen_headless_integration`: `tests/headless_integration_tests.py` runs
   the CLI against a loopback OpenAI-compatible stub, through the real Scry and
-  curl path. It tests how the CLI reads argv (with `--sampling-seed`), and
+  curl path. It tests how the CLI reads argv (with `--sampling-seed`,
+  `--max-output-tokens`, `--top-p`, and `--reasoning-mode`), and
   the tool result that goes back to the provider. It also tests stdout, the
   JSONL log on disk, and the exit codes. Exit code `0` is for a valid `move`, and exit code `5` is for
   only a schema-invalid call. A `--prompts` file must change the turn

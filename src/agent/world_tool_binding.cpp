@@ -15,9 +15,10 @@ WorldToolBinding::WorldToolBinding(world::World &world,
 // nlohmann/json's assertion diagnostics in the reflection tests.
 WorldToolBinding::~WorldToolBinding() = default;
 
-core::MoveToolResponse
+MoveToolWireResponse
 WorldToolBinding::move(const scry::ToolCallContext &context,
                        const DirectionArguments arguments) {
+  const auto remaining = consume_turn_request(context.turn_id.value);
   const auto before = world_.position();
   auto response = tools_.move(arguments.direction);
   stage(context, core::ToolKind::move,
@@ -25,21 +26,23 @@ WorldToolBinding::move(const scry::ToolCallContext &context,
                         : core::ToolOutcome::succeeded,
         before)
       .direction = arguments.direction;
-  return response;
+  return to_wire(std::move(response), remaining);
 }
 
-core::LookToolResponse
+LookToolWireResponse
 WorldToolBinding::look(const scry::ToolCallContext &context,
                        const DirectionArguments arguments) {
+  const auto remaining = consume_turn_request(context.turn_id.value);
   const auto before = world_.position();
   auto response = tools_.look(arguments.direction);
   stage(context, core::ToolKind::look, core::ToolOutcome::succeeded, before)
       .direction = arguments.direction;
-  return response;
+  return to_wire(std::move(response), remaining);
 }
 
-core::EatToolResponse
+EatToolWireResponse
 WorldToolBinding::eat(const scry::ToolCallContext &context) {
+  const auto remaining = consume_turn_request(context.turn_id.value);
   const auto before = world_.position();
   auto response = tools_.eat();
   stage(context, core::ToolKind::eat,
@@ -47,7 +50,19 @@ WorldToolBinding::eat(const scry::ToolCallContext &context) {
                         : core::ToolOutcome::succeeded,
         before)
       .eaten = response.ate;
-  return response;
+  return to_wire(std::move(response), remaining);
+}
+
+std::uint32_t WorldToolBinding::consume_turn_request(
+    const std::uint64_t scry_turn_id) noexcept {
+  if (!active_scry_turn_id_ || *active_scry_turn_id_ != scry_turn_id) {
+    active_scry_turn_id_ = scry_turn_id;
+    turn_requests_used_ = 0;
+  }
+  ++turn_requests_used_;
+  return turn_requests_used_ >= core::max_world_tool_calls_per_turn
+             ? 0U
+             : core::max_world_tool_calls_per_turn - turn_requests_used_;
 }
 
 core::ToolActivity &WorldToolBinding::stage(
@@ -87,7 +102,10 @@ WorldToolBinding::admit(const bool logging_failed) const {
 void WorldToolBinding::observe(const scry::ToolCall &call) {
   if (!pending_ || pending_->scry_turn_id != call.turn_id.value ||
       pending_->call_id != call.id) {
-    return; // Unknown, undecodable, or refused calls never ran a world action.
+    // Unknown, undecodable, or refused calls never ran a world action, but
+    // they still spent one slot of Scry's per-turn request budget.
+    static_cast<void>(consume_turn_request(call.turn_id.value));
+    return;
   }
   pending_->arguments_json = call.arguments.text;
   pending_->result_json = call.result.text;

@@ -8,6 +8,25 @@
 #include <vector>
 
 namespace pigpen::core {
+namespace {
+
+[[nodiscard]] world::Position offset_position(const world::Position origin,
+                                              const world::Direction direction,
+                                              const int distance) noexcept {
+  switch (direction) {
+  case world::Direction::north:
+    return {.x = origin.x, .y = origin.y + distance};
+  case world::Direction::south:
+    return {.x = origin.x, .y = origin.y - distance};
+  case world::Direction::east:
+    return {.x = origin.x + distance, .y = origin.y};
+  case world::Direction::west:
+    return {.x = origin.x - distance, .y = origin.y};
+  }
+  return origin;
+}
+
+} // namespace
 
 WorldTools::WorldTools(world::World &world, const Config &config)
     : world_(world), opaque_look_(config.opaque_look),
@@ -24,24 +43,24 @@ MoveToolResponse WorldTools::move(const world::Direction direction) {
 }
 
 LookToolResponse WorldTools::look(const world::Direction direction) {
+  const auto origin = world_.position();
   const auto looked = world_.look(direction);
-  std::vector<LookToolCell> cells;
-  cells.reserve(looked.cells.size());
+  std::vector<LookToolItem> items;
   for (const auto &cell : looked.cells) {
-    std::optional<std::string> item;
-    if (cell.item) {
-      item = opaque_look_ ? std::string{"something"}
-                          : std::string{world::item_name(*cell.item)};
+    if (!cell.item) {
+      continue;
     }
-    cells.push_back({
+    items.push_back({
         .distance = cell.distance,
-        .item = std::move(item),
+        .position = offset_position(origin, direction, cell.distance),
+        .item = opaque_look_ ? std::string{"something"}
+                             : std::string{world::item_name(*cell.item)},
     });
   }
   return {
       .ok = true,
       .direction = direction,
-      .cells = std::move(cells),
+      .items = std::move(items),
       .wall_at_distance = looked.wall_at_distance,
   };
 }
