@@ -34,14 +34,15 @@ configured server:
 
 The CLI prints this data:
 
-- At the start, the session settings and the log path.
+- At the start, the session settings and the log path. `prompts=` shows the
+  `--prompts` file, or `built-in`.
 - The assistant text, when each streamed chunk arrives.
 - One line for each decoded world-tool call, with the position before and
   after the call.
 - At the end, a summary.
 
 ```
-session model="llama3.1:8b-instruct-q4_K_M" base_url="http://127.0.0.1:11434/v1" seed=42 turns=4 max_tool_rounds=8 max_world_tool_calls_per_turn=4 max_output_tokens=8192 temperature=0 sampling_seed=unset
+session model="llama3.1:8b-instruct-q4_K_M" base_url="http://127.0.0.1:11434/v1" seed=42 turns=4 max_tool_rounds=8 max_world_tool_calls_per_turn=4 max_output_tokens=8192 temperature=0 sampling_seed=unset prompts=built-in
 log_path="logs/20260807-101500-123-llama3.1_8b-instruct-q4_K_M-42.jsonl"
 tool[turn=1,tick=1] look args={"direction":"north"} result={"cells":[...],"direction":"north","ok":true,"wall_at_distance":5} position=(5,5)->(5,5)
 assistant[turn=1]: I
@@ -75,7 +76,8 @@ For the call budget and the round limit of each turn, refer to
 | `--sampling-seed INTEGER` | *(not set)* | provider sampling seed, 0 to 4294967295. Pig Pen sends it as the `seed` field of the request only when you give it. |
 | `--timeout-seconds INTEGER` | `300` | wall-clock time limit for the full episode, 1 to 86400 |
 | `--log-dir PATH` | `logs` | directory for the JSONL file |
-| `--prompt-variant NAME` | `default` | free-form label that Pig Pen writes in the log header |
+| `--prompts FILE` | *(built-in text)* | JSON prompt templates. Refer to [Prompt files](prompts.md). |
+| `--prompt-variant NAME` | `default` | free-form label that Pig Pen writes in the log header. It does not change the prompts. |
 | `--input TEXT` | *(none)* | human guidance that Pig Pen adds to the automatic turn instruction of the first turn |
 | `--hidden-values` | off | removes the item reward table from the system prompt |
 | `--no-reward-feedback` | off | removes the numeric reward and the current score from `eat` results |
@@ -105,7 +107,7 @@ effect of each flag, refer to
 |---|---|
 | `0` | The episode finished with at least one decoded world-tool call. |
 | `1` | A runtime error occurred, or the episode ended with `error`, `cancelled`, or `stopped`. |
-| `2` | The command line is not valid. |
+| `2` | The command line is not valid, or the `--prompts` file cannot be loaded. |
 | `3` | The `--timeout-seconds` time limit ended. |
 | `4` | Pig Pen could not write the metrics log. |
 | `5` | The episode completed without a decoded world-tool call. |
@@ -126,8 +128,9 @@ episode ends immediately with the finish reason `error` and exit code 4.
 
 The `--model NAME` option puts the name in the **Model (required)** field of
 the **Controls** panel. Then the GUI starts the episode automatically. The
-`--base-url URL` option sets the initial endpoint in the same way. You can use
-the `--option=value` syntax with the two options.
+`--base-url URL` option sets the initial endpoint in the same way, and the
+`--prompts FILE` option sets the initial **Prompt file**. You can use the
+`--option=value` syntax with the three options.
 
 If you do not give `--model`, the window opens without an episode. It waits
 until you select a model. You can dock the panels. The GUI keeps the layout in
@@ -156,12 +159,21 @@ table (tick, turn, tool, arguments, result). It has a text filter.
   flags. The presets are Default, Hidden values, No reward feedback, Opaque
   look, and Blind learning. If you change a checkbox, the dropdown changes to
   `Custom`. Pig Pen writes the preset name to the log as `prompt_variant`.
+  The **Prompt file** field takes a JSON prompt file (refer to
+  [Prompt files](prompts.md)). If it is empty, Pig Pen uses the built-in
+  text. Pig Pen reads the file again each time it creates a session, so you
+  can edit the file and push **Reset**. If the file does not load, the
+  current session stays, and the panel shows the error, which names the file
+  and the field. The log header records the file as `prompt_file`, and the
+  status line names it.
 - The seed (with **Reroll + Reset**), the turn budget, the tool rounds for each
   turn, the temperature, an optional sampling seed, and the animation speed. To
   send the sampling seed, select its checkbox. Changes to the temperature, the
   sampling seed, and other session settings apply only after a reset.
 - *Episode*: **Play / Pause / Stop / Reset**, the current state, the log path,
   and the error (if there is one).
+- *System prompt*: a collapsible section that shows the system prompt of the
+  current session, as the log header records it.
 
 **Guidance**: Pig Pen keeps guidance messages in a FIFO queue. It sends one
 message for each model turn. Each row shows `Pending for turn N` or
@@ -171,7 +183,7 @@ You can also do this when the episode is paused.
 Changes to the connection and the scenario do not change an active episode.
 Until you push **Reset**, the panel shows "Pending settings apply on Reset".
 **Reset** builds the world, the conversation, the tool registry, and the log
-again as one new session. Changes to the animation speed apply immediately.
+again as one new session, and reads the prompt file again. Changes to the animation speed apply immediately.
 
 **Stats**: This panel shows these values:
 

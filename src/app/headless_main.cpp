@@ -4,6 +4,7 @@
 /// Everything here is argv parsing, SIGINT/SIGTERM handling, incremental
 /// printing of the transcript and activity feed, and the exit-code policy
 /// from docs/running.md. Episode behavior itself lives in agent::Session.
+#include "agent/prompt_file.hpp"
 #include "agent/session.hpp"
 #include "core/episode_runner.hpp"
 
@@ -49,7 +50,7 @@ struct Options {
   pigpen::core::Config config{};
   std::filesystem::path log_directory{"logs"};
   std::chrono::seconds timeout{300};
-  std::string prompt_variant{"default"};
+  pigpen::agent::SessionLabels labels{};
   std::optional<std::string> user_input{};
   bool help{};
 };
@@ -72,6 +73,7 @@ Options:
   --hidden-values           Omit item values from the system prompt
   --no-reward-feedback      Hide numeric reward and score from eat results
   --opaque-look             Report occupied cells as 'something'
+  --prompts FILE            JSON prompt templates (default: the built-in text)
   --prompt-variant NAME     Label recorded in the metrics header
   --input TEXT              Human guidance queued for the first turn
   --help                    Show this help and exit
@@ -179,8 +181,10 @@ Exit codes: 0 success, 1 runtime error, 2 invalid options, 3 timeout,
       result = text(config.model);
     } else if (name == "--log-dir") {
       result = text(options.log_directory);
+    } else if (name == "--prompts") {
+      result = text(options.labels.prompt_file);
     } else if (name == "--prompt-variant") {
-      result = text(options.prompt_variant);
+      result = text(options.labels.prompt_variant);
     } else if (name == "--input") {
       result = text(options.user_input);
     } else if (name == "--seed") {
@@ -219,7 +223,7 @@ Exit codes: 0 success, 1 runtime error, 2 invalid options, 3 timeout,
   if (options.log_directory.empty()) {
     return std::unexpected("--log-dir cannot be empty");
   }
-  if (options.prompt_variant.empty()) {
+  if (options.labels.prompt_variant.empty()) {
     return std::unexpected("--prompt-variant cannot be empty");
   }
   return options;
@@ -298,7 +302,7 @@ void print_updates(const pigpen::agent::Session &session,
 /// code.
 [[nodiscard]] int run(const Options &options) {
   auto created = pigpen::agent::Session::create(
-      options.config, options.log_directory, options.prompt_variant);
+      options.config, options.log_directory, options.labels);
   if (!created) {
     std::cerr << "startup error: " << created.error() << '\n';
     return runtime_error_exit;
@@ -318,6 +322,12 @@ void print_updates(const pigpen::agent::Session &session,
     std::cout << *config.sampling_seed;
   } else {
     std::cout << "unset";
+  }
+  std::cout << " prompts=";
+  if (const auto &file = options.labels.prompt_file) {
+    std::cout << std::quoted(file->string());
+  } else {
+    std::cout << "built-in";
   }
   std::cout << "\nlog_path=" << std::quoted(session->metrics_path().string())
             << std::endl;
@@ -422,7 +432,7 @@ int main(const int argc, char **argv) {
     return runtime_error_exit;
   }
   const std::string_view program = argc > 0 ? argv[0] : "pig-pen-headless";
-  const auto options = parse_options(argc, argv);
+  auto options = parse_options(argc, argv);
   if (!options) {
     std::cerr << "option error: " << options.error() << "\n\n";
     print_usage(std::cerr, program);
@@ -431,6 +441,15 @@ int main(const int argc, char **argv) {
   if (options->help) {
     print_usage(std::cout, program);
     return 0;
+  }
+  // The option itself parsed, so a bad file gets its own message, not usage.
+  if (const auto &file = options->labels.prompt_file) {
+    auto prompts = pigpen::agent::load_prompt_file(*file);
+    if (!prompts) {
+      std::cerr << "option error: " << prompts.error() << '\n';
+      return usage_error_exit;
+    }
+    options->config.prompts = std::move(*prompts);
   }
   return run(*options);
 }

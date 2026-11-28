@@ -16,6 +16,7 @@ derive data again:
   override
 - `testing.md`: the suite contents, and a manual check with a real model
 - `world.md`: rules, tool schemas, the call budget, and the round limit
+- `prompts.md`: prompt files, placeholders, and the prompt assembly order
 - `logs.md`: the JSONL record format
 - `running.md`: CLI options, exit codes, and GUI panels
 - `architecture.md`: layers and ownership

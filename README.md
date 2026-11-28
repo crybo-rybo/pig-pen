@@ -122,5 +122,6 @@ versions. For more data, refer to [Test Pig Pen](docs/testing.md).
 - [Run Pig Pen](docs/running.md): CLI options, exit codes, and GUI panels
 - [Test Pig Pen](docs/testing.md): the test suite runs without a model or a network
 - [World and tools](docs/world.md): grid rules, tool schemas, and result JSON
+- [Prompt files](docs/prompts.md): change the text that the model gets, from a JSON file
 - [Logs](docs/logs.md): the JSONL record format and `jq` examples
 - [Architecture](docs/architecture.md): how the parts work together

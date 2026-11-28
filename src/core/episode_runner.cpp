@@ -13,10 +13,14 @@ EpisodeRunner::EpisodeRunner(ITurnTransport &transport,
                              const std::uint32_t turn_budget,
                              std::function<bool()> objective_complete,
                              EpisodeObservers observers,
-                             std::function<std::size_t()> tool_call_count)
+                             std::function<std::size_t()> tool_call_count,
+                             PromptTemplates prompts,
+                             const std::uint32_t max_tool_rounds)
     : transport_(transport), objective_complete_(std::move(objective_complete)),
       tool_call_count_(std::move(tool_call_count)),
-      observers_(std::move(observers)), snapshot_{.turn_budget = turn_budget} {}
+      observers_(std::move(observers)), prompts_(std::move(prompts)),
+      max_tool_rounds_(max_tool_rounds), snapshot_{.turn_budget = turn_budget} {
+}
 
 EpisodeRunner::~EpisodeRunner() {
   if (snapshot_.turn_in_flight) {
@@ -107,8 +111,13 @@ void EpisodeRunner::start_turn() {
                                           &GuidanceEntry::status);
   const auto has_guidance = guidance != guidance_.end();
   const auto prompt = [&](const std::string_view human_input) {
-    return build_turn_prompt(turn, snapshot_.turn_budget, human_input,
-                             recover_zero_tool_turn_, unexecuted_tool_calls_);
+    return build_turn_prompt(prompts_,
+                             {.turn = turn,
+                              .turn_budget = snapshot_.turn_budget,
+                              .max_tool_rounds = max_tool_rounds_,
+                              .human_input = human_input,
+                              .recover_zero_tool_turn = recover_zero_tool_turn_,
+                              .unexecuted_tool_calls = unexecuted_tool_calls_});
   };
 
   active_user_message_ = prompt(has_guidance ? guidance->text : "");

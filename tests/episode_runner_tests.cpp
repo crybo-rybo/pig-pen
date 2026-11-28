@@ -101,6 +101,20 @@ TEST_CASE("episode runner automatically advances until its turn budget") {
   REQUIRE(turns[0].assistant_text == "I will explore. ");
 }
 
+TEST_CASE("episode runner renders turns from its own prompt templates") {
+  FakeTransport transport;
+  PromptTemplates prompts;
+  prompts.turn_instructions = "Go {turn}/{turn_budget} r={max_tool_rounds}";
+  EpisodeRunner runner{transport, 2, [] { return false; }, {}, {}, prompts, 5};
+  prompts.turn_instructions = "changed after construction";
+
+  REQUIRE(runner.play());
+  runner.tick();
+  REQUIRE(transport.messages.size() == 1);
+  CHECK(transport.messages[0] == "Go 1/2 r=5");
+  CHECK(runner.transcript().front().text == "Go 1/2 r=5");
+}
+
 TEST_CASE("pause takes effect between turns and resume continues") {
   FakeTransport transport;
   EpisodeRunner runner{transport, 3, [] { return false; }};

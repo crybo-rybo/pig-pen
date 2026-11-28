@@ -7,6 +7,8 @@
 /// the metrics footer be written before exit.
 #pragma once
 
+#include "core/config.hpp"
+#include "core/prompt_templates.hpp"
 #include "core/turn_transport.hpp"
 
 #include <chrono>
@@ -118,10 +120,14 @@ public:
   /// episode with FinishReason::objective_complete.
   /// @param tool_call_count Optional counter used to attribute world-tool
   /// calls to turns and to detect zero-tool turns.
+  /// @param prompts Templates for each turn prompt; copied.
+  /// @param max_tool_rounds Reported to the turn templates.
   EpisodeRunner(ITurnTransport &transport, std::uint32_t turn_budget,
                 std::function<bool()> objective_complete,
                 EpisodeObservers observers = {},
-                std::function<std::size_t()> tool_call_count = {});
+                std::function<std::size_t()> tool_call_count = {},
+                PromptTemplates prompts = {},
+                std::uint32_t max_tool_rounds = Config{}.max_tool_rounds);
   /// @brief Cancels any in-flight turn.
   ~EpisodeRunner();
 
@@ -177,6 +183,8 @@ private:
   std::function<bool()> objective_complete_;
   std::function<std::size_t()> tool_call_count_;
   EpisodeObservers observers_;
+  PromptTemplates prompts_;
+  std::uint32_t max_tool_rounds_;
 
   EpisodeSnapshot snapshot_{};
   bool stop_requested_{false};

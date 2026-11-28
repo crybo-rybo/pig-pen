@@ -19,14 +19,15 @@
 namespace pigpen::agent {
 
 struct Session::Impl {
-  Impl(core::Config initial_config,
+  Impl(core::Config initial_config, std::string initial_system_prompt,
        std::unique_ptr<MetricsWriter> initial_metrics,
        std::unique_ptr<world::World> initial_world,
        std::shared_ptr<WorldToolBinding> initial_tools,
        scry::Harness initial_harness, scry::Conversation initial_conversation)
-      : config(std::move(initial_config)), world(std::move(initial_world)),
-        metrics(std::move(initial_metrics)), tools(std::move(initial_tools)),
-        harness(std::move(initial_harness)),
+      : config(std::move(initial_config)),
+        system_prompt(std::move(initial_system_prompt)),
+        world(std::move(initial_world)), metrics(std::move(initial_metrics)),
+        tools(std::move(initial_tools)), harness(std::move(initial_harness)),
         conversation(std::move(initial_conversation)),
         transport(
             harness, conversation,
@@ -58,7 +59,8 @@ struct Session::Impl {
                       }
                     },
             },
-            [this] { return activities.size(); }) {
+            [this] { return activities.size(); }, config.prompts,
+            config.max_tool_rounds) {
     tools->on_activity = [this](core::ToolActivity activity) {
       activity.tick = activities.size() + 1U;
       activity.turn = runner.snapshot().turns_used + 1U;
@@ -70,6 +72,7 @@ struct Session::Impl {
   }
 
   core::Config config;
+  std::string system_prompt;
   std::unique_ptr<world::World> world;
   core::ToolActivityFeed activities{};
   std::unique_ptr<MetricsWriter> metrics;
@@ -85,7 +88,7 @@ struct Session::Impl {
 
 std::expected<std::shared_ptr<Session>, std::string>
 Session::create(core::Config config, std::filesystem::path log_directory,
-                std::string prompt_variant) {
+                SessionLabels labels) {
   if (config.turn_budget == 0) {
     return std::unexpected("turn budget must be greater than zero");
   }
@@ -97,8 +100,12 @@ Session::create(core::Config config, std::filesystem::path log_directory,
     return std::unexpected("maximum tool rounds must not exceed " +
                            std::to_string(core::tool_rounds_limit));
   }
-  auto conversation = scry::Conversation::create(
-      {.system_prompt = core::build_system_prompt(config)});
+  if (auto prompts = core::validate_prompts(config.prompts); !prompts) {
+    return std::unexpected(std::move(prompts.error()));
+  }
+  auto system_prompt = core::build_system_prompt(config);
+  auto conversation =
+      scry::Conversation::create({.system_prompt = system_prompt});
   if (!conversation) {
     return std::unexpected(conversation.error().message);
   }
@@ -116,15 +123,15 @@ Session::create(core::Config config, std::filesystem::path log_directory,
     return std::unexpected(harness.error().message);
   }
   // Opened last so a rejected config leaves no log behind.
-  auto metrics =
-      MetricsWriter::create(log_directory, config, std::move(prompt_variant));
+  auto metrics = MetricsWriter::create(log_directory, config, labels);
   if (!metrics) {
     return std::unexpected(std::move(metrics.error()));
   }
 
   return std::shared_ptr<Session>{new Session{std::make_unique<Impl>(
-      std::move(config), std::move(*metrics), std::move(world),
-      std::move(tools), std::move(*harness), std::move(*conversation))}};
+      std::move(config), std::move(system_prompt), std::move(*metrics),
+      std::move(world), std::move(tools), std::move(*harness),
+      std::move(*conversation))}};
 }
 
 Session::Session(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
@@ -166,6 +173,9 @@ void Session::clear_pending_user_inputs() {
 }
 
 const core::Config &Session::config() const noexcept { return impl_->config; }
+const std::string &Session::system_prompt() const noexcept {
+  return impl_->system_prompt;
+}
 const world::World &Session::world() const noexcept { return *impl_->world; }
 const core::ToolActivityFeed &Session::tool_activities() const noexcept {
   return impl_->activities;

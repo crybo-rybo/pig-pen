@@ -6,6 +6,7 @@
 /// starting over means destroying the session and creating a new one.
 #pragma once
 
+#include "agent/metrics_writer.hpp"
 #include "core/config.hpp"
 #include "core/episode_runner.hpp"
 #include "core/events.hpp"
@@ -36,11 +37,12 @@ struct PumpStats {
 class Session final {
 public:
   /// @brief Validate @p config and compose the world, registered harness,
-  /// conversation, and already-open metrics log.
+  /// conversation, and already-open metrics log, whose header records
+  /// @p labels.
   /// @return The session, or a human-readable rejection message.
   [[nodiscard]] static std::expected<std::shared_ptr<Session>, std::string>
   create(core::Config config, std::filesystem::path log_directory = "logs",
-         std::string prompt_variant = "default");
+         SessionLabels labels = {});
 
   ~Session();
 
@@ -62,6 +64,9 @@ public:
   void clear_pending_user_inputs();
 
   [[nodiscard]] const core::Config &config() const noexcept;
+  /// @brief The rendered system prompt that opens the conversation, as the
+  /// log header records it.
+  [[nodiscard]] const std::string &system_prompt() const noexcept;
   /// @brief The simulation; mutated only through registered tools.
   [[nodiscard]] const world::World &world() const noexcept;
   /// @brief Append-only feed of successfully decoded tool activity.

@@ -21,9 +21,11 @@ namespace pigpen::ui {
 /// a live episode; they take effect when Reset rebuilds the session wholesale.
 class AppUi final {
 public:
-  /// @brief Seeds the controls from @p initial_config; a non-empty model
-  /// identifier creates and auto-starts a session immediately.
-  explicit AppUi(const core::Config &initial_config);
+  /// @brief Seeds the controls from @p initial_config and the Prompt file
+  /// field from @p initial_prompt_file; a non-empty model identifier creates
+  /// and auto-starts a session immediately.
+  explicit AppUi(const core::Config &initial_config,
+                 std::string initial_prompt_file = {});
 
   /// @brief Advances the session and the animation timeline; call once per
   /// frame, before draw().
@@ -37,7 +39,8 @@ private:
   /// @brief The Config the controls describe; Session::create validates it.
   [[nodiscard]] core::Config config_from_controls() const;
   /// @brief Replaces the session with one built from the controls — the only
-  /// way settings changes are applied. Failures surface in visible_error_.
+  /// way settings changes are applied. A non-empty prompt file is read again
+  /// each time. Failures leave the old session and surface in visible_error_.
   void recreate_session(bool auto_play);
   void queue_guidance();
   void build_default_dock_layout(std::uint32_t dockspace_id);
@@ -62,6 +65,10 @@ private:
   std::uint32_t sampling_seed_{};
   /// Index into the scenario presets; nullopt once a flag is edited by hand.
   std::optional<std::size_t> preset_{0};
+  /// Prompt file for the next session; empty selects the built-in text.
+  std::string prompt_file_{};
+  /// The trimmed prompt file the current session loaded, or empty.
+  std::string session_prompt_file_{};
 
   std::string event_filter_{};
   std::string guidance_{};

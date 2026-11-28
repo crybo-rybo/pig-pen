@@ -2,6 +2,8 @@
 /// @brief MetricsWriter implementation; the contract is in the header.
 #include "agent/metrics_writer.hpp"
 
+#include "core/prompt.hpp"
+#include "core/prompt_templates.hpp"
 #include "world/world.hpp"
 
 #include <cctype>
@@ -100,6 +102,10 @@ struct [[= scrydantic::tag{"header"}]] HeaderRecord {
   std::optional<std::uint32_t> sampling_seed{};
   std::string_view started_at{};
   std::string_view prompt_variant{};
+  std::optional<std::string> prompt_file{};
+  /// The resolved templates, which are themselves a valid prompt file.
+  core::PromptTemplates prompts{};
+  std::string_view system_prompt{};
   ScenarioRecord scenario{};
 };
 
@@ -199,7 +205,7 @@ write_line(std::ofstream &stream, const std::filesystem::path &path,
 
 std::expected<std::unique_ptr<MetricsWriter>, std::string>
 MetricsWriter::create(const std::filesystem::path &log_directory,
-                      const core::Config &config, std::string prompt_variant) {
+                      const core::Config &config, const SessionLabels &labels) {
   std::error_code directory_error;
   std::filesystem::create_directories(log_directory, directory_error);
   if (directory_error) {
@@ -228,6 +234,7 @@ MetricsWriter::create(const std::filesystem::path &log_directory,
   auto writer = std::unique_ptr<MetricsWriter>{new MetricsWriter{
       std::move(path), std::move(stream), std::chrono::steady_clock::now()}};
   const auto started_at = iso_timestamp(wall_started);
+  const auto system_prompt = core::build_system_prompt(config);
   const HeaderRecord header{
       .model = config.model,
       .base_url = config.base_url,
@@ -236,7 +243,11 @@ MetricsWriter::create(const std::filesystem::path &log_directory,
       .seed = config.seed,
       .sampling_seed = config.sampling_seed,
       .started_at = started_at,
-      .prompt_variant = prompt_variant,
+      .prompt_variant = labels.prompt_variant,
+      .prompt_file = labels.prompt_file.transform(
+          [](const std::filesystem::path &file) { return file.string(); }),
+      .prompts = config.prompts,
+      .system_prompt = system_prompt,
       .scenario =
           {
               .grid = {.width = world::World::width,

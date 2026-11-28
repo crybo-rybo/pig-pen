@@ -53,18 +53,21 @@ pigpen_target(pigpen_world)
 add_library(pigpen_core STATIC
   src/core/episode_runner.cpp
   src/core/prompt.cpp
+  src/core/prompt_render.cpp
   src/core/world_tools.cpp
 )
 target_link_libraries(pigpen_core PUBLIC pigpen_world)
 pigpen_target(pigpen_core)
 
 # The reflection layer: the tool contract and toolbox, the scry transport, the
-# reflected JSONL writer, and the Session that composes them. Every TU here
-# compiles as C++26 with -freflection (carried by scry::scry). Scry stays
-# PRIVATE, and so does the C++26 requirement, so everything that links this
-# library, including both front ends, stays C++23 and reflection-free.
+# reflected JSONL writer, the prompt file codec, and the Session that composes
+# them. Every TU here compiles as C++26 with -freflection (carried by
+# scry::scry). Scry stays PRIVATE, and so does the C++26 requirement, so
+# everything that links this library, including both front ends, stays C++23
+# and reflection-free.
 add_library(pigpen_agent STATIC
   src/agent/metrics_writer.cpp
+  src/agent/prompt_file.cpp
   src/agent/scry_transport.cpp
   src/agent/session.cpp
   src/agent/world_tool_binding.cpp

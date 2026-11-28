@@ -33,6 +33,8 @@ add_executable(
     tests/episode_runner_tests.cpp
     tests/gui_options_tests.cpp
     tests/metrics_writer_tests.cpp
+    tests/prompt_file_tests.cpp
+    tests/prompt_render_tests.cpp
     tests/prompt_tests.cpp
     tests/session_tests.cpp
     tests/world_animation_tests.cpp
@@ -43,6 +45,11 @@ target_link_libraries(
   pigpen_tests
   PRIVATE Catch2::Catch2WithMain nlohmann_json::nlohmann_json pigpen_agent
           pigpen_ui
+)
+# The prompt file tests read the checked-in prompts/ directory.
+target_compile_definitions(
+  pigpen_tests
+  PRIVATE PIGPEN_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
 )
 pigpen_target(pigpen_tests)
 catch_discover_tests(pigpen_tests)

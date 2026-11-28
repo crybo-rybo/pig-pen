@@ -45,6 +45,8 @@ parse_gui_options(const std::span<const std::string_view> arguments) {
       result = text(options.config.model);
     } else if (name == "--base-url") {
       result = text(options.config.base_url);
+    } else if (name == "--prompts") {
+      result = text(options.prompt_file);
     } else {
       result = std::unexpected("unknown option: " + name);
     }

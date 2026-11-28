@@ -1,0 +1,4 @@
+{
+  "description": "Shorter turn instructions; every other template keeps its built-in text.",
+  "turn_instructions": "Turn {turn} of {turn_budget}. Make up to {max_tool_calls} world-tool calls, then summarize in one sentence."
+}

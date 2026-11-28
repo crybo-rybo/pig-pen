@@ -198,8 +198,11 @@ values.
 | `reward_feedback` | `--no-reward-feedback` sets it to off | On: a successful `eat` returns the numeric `reward` and `score`. Off: these fields stay in the response, but their values are `null`. |
 | `opaque_look` | `--opaque-look` sets it to on | On: `look` shows an occupied cell as `"something"`, and does not name the item. |
 
-`src/core/prompt.cpp` creates the system prompt. The system prompt describes
-these items:
+`src/core/prompt.cpp` creates the system prompt. All the text that Pig Pen
+sends to the model, the system prompt and each turn instruction, comes from the
+templates in `PromptTemplates` (`src/core/prompt_templates.hpp`). A prompt
+file can replace them. Refer to [Prompt files](prompts.md). The system
+prompt describes these items:
 
 - the coordinate system
 - the three tools
