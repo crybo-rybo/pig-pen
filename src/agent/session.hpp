@@ -64,6 +64,9 @@ public:
   void clear_pending_user_inputs();
 
   [[nodiscard]] const core::Config &config() const noexcept;
+  /// @brief The rendered system prompt that opens the conversation, as the
+  /// log header records it.
+  [[nodiscard]] const std::string &system_prompt() const noexcept;
   /// @brief The simulation; mutated only through registered tools.
   [[nodiscard]] const world::World &world() const noexcept;
   /// @brief Append-only feed of successfully decoded tool activity.

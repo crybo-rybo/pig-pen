@@ -46,6 +46,9 @@ Options:
   --model NAME    Populate the model field and auto-start
   --base-url URL  Populate the model endpoint field
                   (default: http://127.0.0.1:11434/v1)
+  --prompts FILE  Populate the prompt file field. Every new session,
+                  such as one from Reset, reads the file again
+                  (default: the built-in text)
   --help          Show this help and exit
 
 Values may also use --option=value. Without --model, the GUI waits for
@@ -147,7 +150,7 @@ int main(const int argc, char **argv) {
 
   // Declared after every guard so the session, and its log footer, is torn
   // down before the ImGui context it draws into.
-  pigpen::ui::AppUi application{options->config};
+  pigpen::ui::AppUi application{options->config, options->prompt_file};
   for (;;) {
     SDL_Event event;
     while (SDL_PollEvent(&event)) {

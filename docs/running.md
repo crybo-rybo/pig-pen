@@ -128,8 +128,9 @@ episode ends immediately with the finish reason `error` and exit code 4.
 
 The `--model NAME` option puts the name in the **Model (required)** field of
 the **Controls** panel. Then the GUI starts the episode automatically. The
-`--base-url URL` option sets the initial endpoint in the same way. You can use
-the `--option=value` syntax with the two options.
+`--base-url URL` option sets the initial endpoint in the same way, and the
+`--prompts FILE` option sets the initial **Prompt file**. You can use the
+`--option=value` syntax with the three options.
 
 If you do not give `--model`, the window opens without an episode. It waits
 until you select a model. You can dock the panels. The GUI keeps the layout in
@@ -158,12 +159,21 @@ table (tick, turn, tool, arguments, result). It has a text filter.
   flags. The presets are Default, Hidden values, No reward feedback, Opaque
   look, and Blind learning. If you change a checkbox, the dropdown changes to
   `Custom`. Pig Pen writes the preset name to the log as `prompt_variant`.
+  The **Prompt file** field takes a JSON prompt file (refer to
+  [Prompt files](prompts.md)). If it is empty, Pig Pen uses the built-in
+  text. Pig Pen reads the file again each time it creates a session, so you
+  can edit the file and push **Reset**. If the file does not load, the
+  current session stays, and the panel shows the error, which names the file
+  and the field. The log header records the file as `prompt_file`, and the
+  status line names it.
 - The seed (with **Reroll + Reset**), the turn budget, the tool rounds for each
   turn, the temperature, an optional sampling seed, and the animation speed. To
   send the sampling seed, select its checkbox. Changes to the temperature, the
   sampling seed, and other session settings apply only after a reset.
 - *Episode*: **Play / Pause / Stop / Reset**, the current state, the log path,
   and the error (if there is one).
+- *System prompt*: a collapsible section that shows the system prompt of the
+  current session, as the log header records it.
 
 **Guidance**: Pig Pen keeps guidance messages in a FIFO queue. It sends one
 message for each model turn. Each row shows `Pending for turn N` or
@@ -173,7 +183,7 @@ You can also do this when the episode is paused.
 Changes to the connection and the scenario do not change an active episode.
 Until you push **Reset**, the panel shows "Pending settings apply on Reset".
 **Reset** builds the world, the conversation, the tool registry, and the log
-again as one new session. Changes to the animation speed apply immediately.
+again as one new session, and reads the prompt file again. Changes to the animation speed apply immediately.
 
 **Stats**: This panel shows these values:
 

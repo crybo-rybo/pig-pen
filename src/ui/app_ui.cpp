@@ -2,6 +2,7 @@
 /// @brief Panel drawing and widget state for the Dear ImGui front end.
 #include "ui/app_ui.hpp"
 
+#include "agent/prompt_file.hpp"
 #include "core/episode_runner.hpp"
 #include "world/world.hpp"
 
@@ -190,12 +191,14 @@ decoded_call_label(const core::ToolActivity &activity) {
 
 } // namespace
 
-AppUi::AppUi(const core::Config &initial_config)
+AppUi::AppUi(const core::Config &initial_config,
+             std::string initial_prompt_file)
     : controls_{initial_config},
       turn_budget_{static_cast<int>(initial_config.turn_budget)},
       max_tool_rounds_{static_cast<int>(initial_config.max_tool_rounds)},
       use_sampling_seed_{initial_config.sampling_seed.has_value()},
-      sampling_seed_{initial_config.sampling_seed.value_or(0U)} {
+      sampling_seed_{initial_config.sampling_seed.value_or(0U)},
+      prompt_file_{std::move(initial_prompt_file)} {
   if (initial_config.model.empty()) {
     status_message_ =
         "Enter a model identifier in Controls, then press Play or Reset.";
@@ -248,10 +251,23 @@ core::Config AppUi::config_from_controls() const {
 }
 
 void AppUi::recreate_session(const bool auto_play) {
-  auto created = agent::Session::create(
-      config_from_controls(), "logs",
-      {.prompt_variant =
-           preset_ ? scenario_presets[*preset_].variant : "custom"});
+  auto config = config_from_controls();
+  agent::SessionLabels labels{
+      .prompt_variant = preset_ ? scenario_presets[*preset_].variant : "custom",
+  };
+  // Read on every create, so editing the file and pressing Reset applies it.
+  const std::string prompt_file{trim(prompt_file_)};
+  if (!prompt_file.empty()) {
+    auto prompts = agent::load_prompt_file(prompt_file);
+    if (!prompts) {
+      visible_error_ = "Could not load prompts: " + prompts.error();
+      return;
+    }
+    config.prompts = std::move(*prompts);
+    labels.prompt_file = prompt_file;
+  }
+  auto created =
+      agent::Session::create(std::move(config), "logs", std::move(labels));
   if (!created) {
     visible_error_ = "Could not create session: " + created.error();
     return;
@@ -261,9 +277,14 @@ void AppUi::recreate_session(const bool auto_play) {
   session_ = std::move(*created);
   animation_.reset(session_->world().position());
   pump_stats_ = {};
+  session_prompt_file_ = prompt_file;
   visible_error_.clear();
   status_message_ = "Created session for " + session_->config().model +
-                    " (seed " + std::to_string(session_->config().seed) + ").";
+                    " (seed " + std::to_string(session_->config().seed);
+  if (!prompt_file.empty()) {
+    status_message_ += ", prompts " + prompt_file;
+  }
+  status_message_ += ").";
   if (auto_play) {
     if (session_->play()) {
       status_message_ += " Auto-play started.";
@@ -674,6 +695,11 @@ void AppUi::draw_controls_panel() {
   if (ImGui::Checkbox("Opaque look", &controls_.opaque_look)) {
     preset_.reset();
   }
+  ImGui::InputTextWithHint("Prompt file", "built-in", &prompt_file_);
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("JSON prompt templates (docs/prompts.md); empty uses the "
+                      "built-in text. Read again on every Reset.");
+  }
 
   ImGui::InputScalar("Seed", ImGuiDataType_U64, &controls_.seed);
   ImGui::SameLine();
@@ -745,7 +771,11 @@ void AppUi::draw_controls_panel() {
 
   if (session_) {
     ImGui::Text("State: %s", core::run_state_name(snapshot.state).data());
-    if (config_from_controls() != session_->config()) {
+    // The session's templates came from the file, so compare the path.
+    auto pending = config_from_controls();
+    pending.prompts = session_->config().prompts;
+    if (pending != session_->config() ||
+        trim(prompt_file_) != session_prompt_file_) {
       ImGui::TextColored({1.0F, 0.78F, 0.28F, 1.0F},
                          "Pending settings apply on Reset.");
     }
@@ -765,6 +795,18 @@ void AppUi::draw_controls_panel() {
   if (session_ && !snapshot.error.empty()) {
     ImGui::TextColored({1.0F, 0.38F, 0.38F, 1.0F}, "Episode error: %s",
                        snapshot.error.c_str());
+  }
+
+  if (ImGui::CollapsingHeader("System prompt")) {
+    if (session_) {
+      const auto &system_prompt = session_->system_prompt();
+      ImGui::PushTextWrapPos(0.0F);
+      ImGui::TextUnformatted(system_prompt.data(),
+                             system_prompt.data() + system_prompt.size());
+      ImGui::PopTextWrapPos();
+    } else {
+      ImGui::TextDisabled("Create a session to see its system prompt.");
+    }
   }
   ImGui::End();
 }

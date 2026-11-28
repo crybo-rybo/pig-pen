@@ -13,6 +13,11 @@ To use a prompt file, give it to the CLI:
 ./build/dev/pig-pen-headless --model YOUR_MODEL --prompts prompts/terse.json
 ```
 
+In the GUI, type the path in the **Prompt file** field of the **Controls**
+panel, or start the GUI with the same `--prompts FILE` option. The
+collapsible **System prompt** section shows the rendered system prompt of the
+current session. Refer to [GUI](running.md#gui).
+
 ## The format
 
 A prompt file is one JSON object. Each key is the name of a template, and each
@@ -118,6 +123,10 @@ do these steps:
 2. Start a run with `--prompts` and the new file.
 3. Read `user_message` in the `turn` records of the log, and `system_prompt`
    in the header. Edit the file again, and start a new run.
+
+In the GUI, a new run is one push of **Reset**. Reset reads the file again, so
+the next episode uses the edited text. If the edited file does not load, the
+current session stays, and the **Controls** panel shows the error.
 
 ## Get the prompts of a log
 

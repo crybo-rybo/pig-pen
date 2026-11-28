@@ -52,7 +52,7 @@ items:
 | `tests/metrics_writer_tests.cpp` | header, tool, turn, and footer reconciliation, the prompt fields of the header, the incomplete footer at destruction, and footer finality |
 | `tests/session_tests.cpp` | config rejection, and that a session atomically owns a seeded world and a registered tool harness |
 | `tests/world_animation_tests.cpp` | how the typed activity feed becomes an ordered visual timeline, with a time that the caller supplies |
-| `tests/gui_options_tests.cpp` | GUI startup parser for model and endpoint arguments. This includes the two value syntaxes and input that is not valid. |
+| `tests/gui_options_tests.cpp` | GUI startup parser for the model, endpoint, and prompt file arguments. This includes the two value syntaxes and input that is not valid. |
 
 **CLI tests.** `cmake/testing.cmake` registers these tests:
 

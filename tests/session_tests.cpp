@@ -100,6 +100,8 @@ TEST_CASE("session atomically owns a seeded world registered harness and "
     REQUIRE(created.has_value());
     const auto &session = *created;
     CHECK(session->config() == config);
+    CHECK(session->system_prompt() ==
+          pigpen::core::build_system_prompt(config));
     CHECK(session->world().seed() == 2026);
     CHECK(session->runner().snapshot().state == pigpen::core::RunState::idle);
     CHECK(session->tool_activities().empty());
