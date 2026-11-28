@@ -19,10 +19,12 @@ TEST_CASE("Agent configuration requires callers to select a model") {
   CHECK(config.model.empty());
   CHECK(config.seed == 0);
   CHECK(config.turn_budget == 20);
-  CHECK(config.max_tool_rounds == 8);
-  CHECK(config.max_output_tokens == 8'192);
+  CHECK(config.max_tool_rounds == 5);
+  CHECK(config.max_output_tokens == 2'048);
   CHECK(pigpen::core::max_world_tool_calls_per_turn == 4);
   CHECK(config.temperature == 0.0);
+  CHECK_FALSE(config.top_p.has_value());
+  CHECK(config.reasoning_mode == pigpen::core::ReasoningMode::disabled);
   CHECK(config.known_item_values);
   CHECK(config.reward_feedback);
   CHECK_FALSE(config.opaque_look);

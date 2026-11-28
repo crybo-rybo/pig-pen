@@ -42,9 +42,9 @@ The CLI prints this data:
 - At the end, a summary.
 
 ```
-session model="llama3.1:8b-instruct-q4_K_M" base_url="http://127.0.0.1:11434/v1" seed=42 turns=4 max_tool_rounds=8 max_world_tool_calls_per_turn=4 max_output_tokens=8192 temperature=0 sampling_seed=unset prompts=built-in
+session model="llama3.1:8b-instruct-q4_K_M" base_url="http://127.0.0.1:11434/v1" seed=42 turns=4 max_tool_rounds=5 max_world_tool_calls_per_turn=4 max_output_tokens=2048 temperature=0 top_p=unset reasoning_mode=disabled sampling_seed=unset prompts=built-in
 log_path="logs/20260807-101500-123-llama3.1_8b-instruct-q4_K_M-42.jsonl"
-tool[turn=1,tick=1] look args={"direction":"north"} result={"cells":[...],"direction":"north","ok":true,"wall_at_distance":5} position=(5,5)->(5,5)
+tool[turn=1,tick=1] look args={"direction":"north"} result={"calls_remaining_this_turn":3,"direction":"north","items":[...],"ok":true,"wall_at_distance":5} position=(5,5)->(5,5)
 assistant[turn=1]: I
 assistant[turn=1]:  scanned
 assistant[turn=1]:  north
@@ -57,11 +57,11 @@ output has many lines. If you want the text of a turn in one piece, send the
 output to a file or read the JSONL log. Tool lines go to stdout. Errors,
 timeouts, and signal notices go to stderr.
 
-Pig Pen asks the provider to limit each response to 8192 output tokens. The
-prompt tells the model to call the registered world tools. It tells the model
-not to use extended thinking, and not to describe the actions that it will do.
-For the call budget and the round limit of each turn, refer to
-[Tool errors and limits](world.md#tool-errors-and-limits).
+Pig Pen asks the provider to limit each response to `--max-output-tokens` output
+tokens (default `2048`). The prompt tells the model to call the registered world
+tools. It tells the model not to use extended thinking, and not to describe the
+actions that it will do. For the call budget and the round limit of each turn,
+refer to [Tool errors and limits](world.md#tool-errors-and-limits).
 
 ### Options
 
@@ -71,8 +71,11 @@ For the call budget and the round limit of each turn, refer to
 | `--model NAME` | *(necessary)* | exact model identifier that Pig Pen sends to the server |
 | `--seed INTEGER` | `0` | world seed. It sets the item positions. |
 | `--turns INTEGER` | `20` | turn budget, 1 to 10000 |
-| `--max-tool-rounds INTEGER` | `8` | maximum tool rounds in one turn, 1 to 64 |
+| `--max-tool-rounds INTEGER` | `5` | maximum tool rounds in one turn, 1 to 64 |
+| `--max-output-tokens INTEGER` | `2048` | output token limit per request, 1 to 131072 |
 | `--temperature NUMBER` | `0.0` | model sampling temperature, 0.0 to 2.0. It is independent of the world seed. |
+| `--top-p NUMBER` | *(not set)* | nucleus sampling `top_p`, 0.0 to 1.0. Pig Pen sends it only when set. |
+| `--reasoning-mode MODE` | `disabled` | `disabled` (send `reasoning_effort: "none"`) or `provider_default` (omit) |
 | `--sampling-seed INTEGER` | *(not set)* | provider sampling seed, 0 to 4294967295. Pig Pen sends it as the `seed` field of the request only when you give it. |
 | `--timeout-seconds INTEGER` | `300` | wall-clock time limit for the full episode, 1 to 86400 |
 | `--log-dir PATH` | `logs` | directory for the JSONL file |

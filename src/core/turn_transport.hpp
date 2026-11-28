@@ -45,6 +45,9 @@ struct TurnOutcome {
   std::optional<std::uint32_t> attempts{};
   /// Absent when Scry fails or cancels a turn without a Completion.
   std::optional<TurnToolStats> tool_stats{};
+  /// True when the final assistant text reached max_output_tokens and was
+  /// truncated, while the turn still committed cleanly.
+  bool output_truncated{false};
 };
 
 /// @brief Streaming and completion callbacks for one turn.

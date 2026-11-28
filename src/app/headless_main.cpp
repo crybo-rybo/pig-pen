@@ -65,9 +65,12 @@ Options:
   --model NAME              Exact model identifier sent to the server (required)
   --seed INTEGER            Deterministic world seed (default: 0)
   --turns INTEGER           Episode turn budget, 1..10000 (default: 20)
-  --max-tool-rounds INTEGER Tool rounds per turn, 1..64 (default: 8)
+  --max-tool-rounds INTEGER Tool rounds per turn, 1..64 (default: 5)
+  --max-output-tokens INT   Max output tokens per request, 1..131072 (default: 2048)
   --temperature NUMBER      Sampling temperature, 0.0..2.0 (default: 0.0)
+  --top-p NUMBER            Nucleus sampling top_p, 0.0..1.0 (default: unset)
   --sampling-seed INTEGER   Provider sampling seed, 0..4294967295 (default: unset)
+  --reasoning-mode MODE     Reasoning mode: disabled or provider_default (default: disabled)
   --log-dir PATH            JSONL output directory (default: logs)
   --timeout-seconds INTEGER Overall episode timeout, 1..86400 (default: 300)
   --hidden-values           Omit item values from the system prompt
@@ -147,7 +150,9 @@ Exit codes: 0 success, 1 runtime error, 2 invalid options, 3 timeout,
       target = static_cast<std::remove_cvref_t<decltype(target)>>(number);
       return {};
     };
-    const auto temperature = [&]() -> Result {
+    const auto bounded_number =
+        [&](auto &target, const double minimum, const double maximum,
+            const std::string_view range_label) -> Result {
       const auto parsed = value();
       if (!parsed) {
         return std::unexpected(parsed.error());
@@ -157,12 +162,28 @@ Exit codes: 0 success, 1 runtime error, 2 invalid options, 3 timeout,
       if (const auto [last, error] =
               std::from_chars(parsed->data(), end, number);
           error != std::errc{} || last != end || !std::isfinite(number) ||
-          number < 0.0 || number > 2.0) {
-        return std::unexpected(
-            "--temperature must be a finite number in the range 0.0..2.0");
+          number < minimum || number > maximum) {
+        return std::unexpected(name + " must be a finite number in the range " +
+                               std::string{range_label});
       }
-      config.temperature = number;
+      target = number;
       return {};
+    };
+    const auto reasoning_mode = [&]() -> Result {
+      const auto parsed = value();
+      if (!parsed) {
+        return std::unexpected(parsed.error());
+      }
+      if (*parsed == "disabled") {
+        config.reasoning_mode = pigpen::core::ReasoningMode::disabled;
+        return {};
+      }
+      if (*parsed == "provider_default") {
+        config.reasoning_mode = pigpen::core::ReasoningMode::provider_default;
+        return {};
+      }
+      return std::unexpected(
+          "--reasoning-mode must be disabled or provider_default");
     };
 
     constexpr auto u32_max = std::numeric_limits<std::uint32_t>::max();
@@ -197,8 +218,19 @@ Exit codes: 0 success, 1 runtime error, 2 invalid options, 3 timeout,
     } else if (name == "--max-tool-rounds") {
       result =
           integer(config.max_tool_rounds, 1, pigpen::core::tool_rounds_limit);
+    } else if (name == "--max-output-tokens") {
+      result = integer(config.max_output_tokens, 1,
+                       pigpen::core::max_output_tokens_limit);
     } else if (name == "--temperature") {
-      result = temperature();
+      result = bounded_number(config.temperature, 0.0, 2.0, "0.0..2.0");
+    } else if (name == "--top-p") {
+      double parsed_top_p{};
+      result = bounded_number(parsed_top_p, 0.0, 1.0, "0.0..1.0");
+      if (result) {
+        config.top_p = parsed_top_p;
+      }
+    } else if (name == "--reasoning-mode") {
+      result = reasoning_mode();
     } else if (name == "--timeout-seconds") {
       std::uint32_t seconds{};
       result = integer(seconds, 1, 86'400);
@@ -317,7 +349,15 @@ void print_updates(const pigpen::agent::Session &session,
             << " max_world_tool_calls_per_turn="
             << pigpen::core::max_world_tool_calls_per_turn
             << " max_output_tokens=" << config.max_output_tokens
-            << " temperature=" << config.temperature << " sampling_seed=";
+            << " temperature=" << config.temperature << " top_p=";
+  if (config.top_p) {
+    std::cout << *config.top_p;
+  } else {
+    std::cout << "unset";
+  }
+  std::cout << " reasoning_mode="
+            << pigpen::core::reasoning_mode_name(config.reasoning_mode)
+            << " sampling_seed=";
   if (config.sampling_seed) {
     std::cout << *config.sampling_seed;
   } else {

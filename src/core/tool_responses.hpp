@@ -23,18 +23,21 @@ struct MoveToolResponse {
   std::optional<world::MoveFailure> reason{};
 };
 
-/// @brief One scanned cell as shown to the model; `item` may read
-/// "something" in opaque-look episodes.
-struct LookToolCell {
+/// @brief One occupied cell revealed by a look ray, with its distance from the
+/// blob and exact grid coordinate; `item` reads "something" in opaque-look
+/// episodes.
+struct LookToolItem {
   int distance{};
-  std::optional<std::string> item{};
+  world::Position position{};
+  std::string item{};
 };
 
-/// @brief Response envelope for `look`.
+/// @brief Response envelope for `look`; empty cells are omitted because
+/// `wall_at_distance` already bounds the scanned ray.
 struct LookToolResponse {
   bool ok{};
   world::Direction direction{};
-  std::vector<LookToolCell> cells{};
+  std::vector<LookToolItem> items{};
   int wall_at_distance{};
 };
 

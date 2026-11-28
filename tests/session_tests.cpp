@@ -57,8 +57,10 @@ TEST_CASE("session rejects unsafe or incomplete runtime configuration") {
   config.max_tool_rounds = 65;
   CHECK_FALSE(pigpen::agent::Session::create(config, directory));
 
-  config.max_tool_rounds = 8;
+  config.max_tool_rounds = 5;
   config.max_output_tokens = 0;
+  CHECK_FALSE(pigpen::agent::Session::create(config, directory));
+  config.max_output_tokens = pigpen::core::max_output_tokens_limit + 1U;
   CHECK_FALSE(pigpen::agent::Session::create(config, directory));
 
   config.max_output_tokens = 2'048;
@@ -69,6 +71,20 @@ TEST_CASE("session rejects unsafe or incomplete runtime configuration") {
   config.temperature = std::numeric_limits<double>::infinity();
   CHECK_FALSE(pigpen::agent::Session::create(config, directory));
   config.temperature = std::numeric_limits<double>::quiet_NaN();
+  CHECK_FALSE(pigpen::agent::Session::create(config, directory));
+  config.temperature = 0.0;
+
+  config.top_p = -0.1;
+  CHECK_FALSE(pigpen::agent::Session::create(config, directory));
+  config.top_p = 1.1;
+  CHECK_FALSE(pigpen::agent::Session::create(config, directory));
+  config.top_p = std::numeric_limits<double>::infinity();
+  CHECK_FALSE(pigpen::agent::Session::create(config, directory));
+  config.top_p = std::numeric_limits<double>::quiet_NaN();
+  CHECK_FALSE(pigpen::agent::Session::create(config, directory));
+  config.top_p.reset();
+
+  config.reasoning_mode = static_cast<pigpen::core::ReasoningMode>(99);
   CHECK_FALSE(pigpen::agent::Session::create(config, directory));
   CHECK_FALSE(std::filesystem::exists(directory));
 }
@@ -124,6 +140,8 @@ TEST_CASE("session atomically owns a seeded world registered harness and "
   CHECK(header.at("model") == config.model);
   CHECK(header.at("seed") == 2026);
   CHECK(header.at("temperature") == 0.2);
+  CHECK(header.at("top_p").is_null());
+  CHECK(header.at("reasoning_mode") == "disabled");
   CHECK(header.at("max_output_tokens") == config.max_output_tokens);
   CHECK(header.at("scenario").at("max_world_tool_calls_per_turn") == 4);
   CHECK(footer.at("type") == "footer");

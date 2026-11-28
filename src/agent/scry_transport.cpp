@@ -17,9 +17,8 @@ namespace {
   switch (reason) {
   case scry::FinishReason::completed:
   case scry::FinishReason::tool_round_limit:
-    return {};
   case scry::FinishReason::length:
-    return "model response reached its output-token limit";
+    return {};
   case scry::FinishReason::tool_use:
     return "model response ended with an unresolved tool request";
   case scry::FinishReason::unknown:
@@ -88,6 +87,7 @@ to_outcome(scry::Result<scry::Completion> finished) {
                                      scry::FinishReason::tool_round_limit,
               .unexecuted_calls = finished->unexecuted_tool_calls.size(),
           },
+      .output_truncated = finished->finish_reason == scry::FinishReason::length,
   };
 }
 
@@ -111,9 +111,12 @@ scry::Config scry_config(const core::Config &config, std::string api_key) {
       .model = config.model,
       .dialect = scry::ProviderDialect::openai_compatible,
       .sampling = {.temperature = config.temperature,
+                   .top_p = config.top_p,
                    .max_tokens = config.max_output_tokens,
                    .seed = config.sampling_seed},
-      .reasoning_mode = scry::ReasoningMode::disabled,
+      .reasoning_mode = config.reasoning_mode == core::ReasoningMode::disabled
+                            ? scry::ReasoningMode::disabled
+                            : scry::ReasoningMode::provider_default,
       .max_tool_rounds = config.max_tool_rounds,
       .max_tool_calls_per_turn = core::max_world_tool_calls_per_turn,
       .tool_round_limit = scry::ToolRoundLimitPolicy::complete,

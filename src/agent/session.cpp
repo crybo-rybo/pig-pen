@@ -11,6 +11,7 @@
 #include <scry/scry.hpp>
 
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <memory>
 #include <string>
@@ -99,6 +100,19 @@ Session::create(core::Config config, std::filesystem::path log_directory,
   if (config.max_tool_rounds > core::tool_rounds_limit) {
     return std::unexpected("maximum tool rounds must not exceed " +
                            std::to_string(core::tool_rounds_limit));
+  }
+  if (config.max_output_tokens == 0 ||
+      config.max_output_tokens > core::max_output_tokens_limit) {
+    return std::unexpected("max output tokens must be between 1 and " +
+                           std::to_string(core::max_output_tokens_limit));
+  }
+  if (config.top_p && (!std::isfinite(*config.top_p) || *config.top_p < 0.0 ||
+                       *config.top_p > 1.0)) {
+    return std::unexpected("top_p must be finite and between 0.0 and 1.0");
+  }
+  if (config.reasoning_mode != core::ReasoningMode::disabled &&
+      config.reasoning_mode != core::ReasoningMode::provider_default) {
+    return std::unexpected("reasoning mode is invalid");
   }
   if (auto prompts = core::validate_prompts(config.prompts); !prompts) {
     return std::unexpected(std::move(prompts.error()));

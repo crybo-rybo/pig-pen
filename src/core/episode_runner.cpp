@@ -193,6 +193,7 @@ void EpisodeRunner::process_pending_outcome() {
         .tool_calls = tool_calls,
         .latency = snapshot_.last_turn_latency,
         .tool_stats = outcome.tool_stats,
+        .output_truncated = outcome.output_truncated,
     });
   }
   if (snapshot_.state == RunState::finished) {

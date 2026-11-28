@@ -24,12 +24,12 @@ the model.
 
 ```json
 {"type":"header","model":"acme/pig-model:Q4_K_M","base_url":"http://127.0.0.1:11434/v1",
- "temperature":0.2,"max_output_tokens":8192,"seed":42,"sampling_seed":null,"started_at":"2026-08-07T06:45:12-0400","prompt_variant":"default",
+ "temperature":0.2,"top_p":null,"max_output_tokens":2048,"reasoning_mode":"disabled","seed":42,"sampling_seed":null,"started_at":"2026-08-07T06:45:12-0400","prompt_variant":"default",
  "prompt_file":null,"prompts":{"description":"","system":"{embodiment}\n...", ...},
  "system_prompt":"You are an autonomous blob embodied in a walled 10 by 10 pen. ...",
  "scenario":{"grid":{"width":10,"height":10},"spawn":{"x":5,"y":5},
    "items":{"berry":6,"apple":3,"truffle":1,"toadstool":3},
-   "turn_budget":2,"max_tool_rounds":8,"max_world_tool_calls_per_turn":4,
+   "turn_budget":2,"max_tool_rounds":5,"max_world_tool_calls_per_turn":4,
    "known_item_values":true,"reward_feedback":true,"opaque_look":false}}
 ```
 
@@ -40,6 +40,8 @@ the model.
 | `prompts` | All the prompt templates that the run used. This object is a valid prompt file. Refer to [Prompt files](prompts.md#get-the-prompts-of-a-log). |
 | `system_prompt` | The system prompt that Pig Pen rendered from `prompts` and sent to the model. |
 | `temperature` | The model sampling temperature. Pig Pen records it separately from the deterministic world `seed`. |
+| `top_p` | Optional nucleus sampling `top_p` from `--top-p` or the GUI (`null` when omitted). |
+| `reasoning_mode` | `disabled` (`reasoning_effort: "none"`) or `provider_default` (omitted). |
 | `sampling_seed` | The provider sampling seed from `--sampling-seed` or the GUI. If Pig Pen did not send a sampling seed, the value is `null`. |
 | `max_output_tokens` | The token limit for each request. Pig Pen asks the provider to apply this limit. |
 | `max_world_tool_calls_per_turn` | The request limit that Scry enforces. Requests that are not valid also count. |
@@ -58,7 +60,7 @@ protocol, or schema validation. These calls do not make a `tool` record.
 {"type":"tool","turn":1,"tick":2,"tool":"look",
  "scry_turn_id":1,"call_id":"call_2","round":1,"index":1,
  "args":{"direction":"south"},
- "result":{"cells":[{"distance":1,"item":"berry"}],"direction":"south","ok":true,"wall_at_distance":6},
+ "result":{"calls_remaining_this_turn":2,"direction":"south","items":[{"distance":1,"item":"berry","position":{"x":5,"y":4}}],"ok":true,"wall_at_distance":6},
  "before":{"x":5,"y":5},"after":{"x":5,"y":5},"action_executed":true,"result_dispatched":true,"score_after":0}
 ```
 
@@ -82,7 +84,7 @@ the turn completes.
  "user_message":"Automatic turn instructions:\nContinue exploring autonomously. ... Turn 1 of 2.",
  "assistant_text":"I have explored the pen and found valuable items. ...",
  "error":"","input_tokens":1699,"output_tokens":198,"attempts":2,"tool_calls":2,
- "zero_tool_turn":false,"latency_ms":2499,
+ "zero_tool_turn":false,"output_truncated":false,"latency_ms":2499,
  "scry_tools":{"rounds":1,"calls":2,"rejected_calls":0,
    "round_limit_reached":false,"unexecuted_calls":0}}
 ```
@@ -93,6 +95,7 @@ the turn completes.
 | `error` | Empty for a completed turn. For a provider failure, the Scry message, then the HTTP status, the sanitized provider error code, and the provider request ID when they are available. Example: `provider rejected the request (HTTP 404, openai:model_not_found)`. |
 | `tool_calls` | The number of reflected handler calls in this turn that Scry decoded successfully. |
 | `zero_tool_turn` | `true` for a turn with only narration, or with only calls that are not valid. Use it to find these turns easily in a query. |
+| `output_truncated` | `true` when the final assistant text reached `max_output_tokens` (`finish_reason: "length"`). Scry commits the turn and Pig Pen continues the episode rather than aborting. |
 | `input_tokens`, `output_tokens` | Token counts from the provider. |
 | `attempts` | The number of provider requests in the turn, including retries. If the turn fails, this is the number of the request that failed. It is 0 if no request was attempted, or `null` when Scry does not report the count. Scry (through v0.10.0) omits the count for cancelled turns, even if requests were sent. |
 | `latency_ms` | The duration of the turn. Pig Pen measures it locally. |
@@ -109,8 +112,8 @@ The `scry_tools` value has these fields:
 
 If Scry fails or cancels without a Completion, the full `scry_tools` value is
 `null`. In that case, `tool_calls` still records the world actions that Pig Pen
-observed before. A provider token limit gives a Completion with statistics. But
-Pig Pen sees that truncated response as a turn error.
+observed before. A provider token limit on the final text response gives a
+committed Completion with `output_truncated: true` and lets the episode continue.
 
 ## `footer`
 
