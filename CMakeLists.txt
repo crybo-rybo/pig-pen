@@ -53,6 +53,7 @@ pigpen_target(pigpen_world)
 add_library(pigpen_core STATIC
   src/core/episode_runner.cpp
   src/core/prompt.cpp
+  src/core/prompt_render.cpp
   src/core/world_tools.cpp
 )
 target_link_libraries(pigpen_core PUBLIC pigpen_world)

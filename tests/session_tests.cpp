@@ -71,6 +71,19 @@ TEST_CASE("session rejects unsafe or incomplete runtime configuration") {
   CHECK_FALSE(std::filesystem::exists(directory));
 }
 
+TEST_CASE("session rejects invalid prompt templates before opening a log") {
+  const auto directory = session_test_directory();
+  pigpen::core::Config config;
+  config.model = "registry.example/pig-model:Q4_K_M";
+  config.prompts.limits = "At most {turn} turns.";
+
+  const auto session = pigpen::agent::Session::create(config, directory);
+  REQUIRE_FALSE(session);
+  CHECK(session.error().starts_with(
+      "prompts.limits: unknown placeholder {turn}; allowed: "));
+  CHECK_FALSE(std::filesystem::exists(directory));
+}
+
 TEST_CASE("session atomically owns a seeded world registered harness and "
           "truthful log") {
   const auto directory = session_test_directory();

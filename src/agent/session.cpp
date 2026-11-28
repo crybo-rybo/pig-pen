@@ -58,7 +58,8 @@ struct Session::Impl {
                       }
                     },
             },
-            [this] { return activities.size(); }) {
+            [this] { return activities.size(); }, config.prompts,
+            config.max_tool_rounds) {
     tools->on_activity = [this](core::ToolActivity activity) {
       activity.tick = activities.size() + 1U;
       activity.turn = runner.snapshot().turns_used + 1U;
@@ -96,6 +97,9 @@ Session::create(core::Config config, std::filesystem::path log_directory,
   if (config.max_tool_rounds > core::tool_rounds_limit) {
     return std::unexpected("maximum tool rounds must not exceed " +
                            std::to_string(core::tool_rounds_limit));
+  }
+  if (auto prompts = core::validate_prompts(config.prompts); !prompts) {
+    return std::unexpected(std::move(prompts.error()));
   }
   auto conversation = scry::Conversation::create(
       {.system_prompt = core::build_system_prompt(config)});

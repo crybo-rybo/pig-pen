@@ -3,6 +3,8 @@
 /// ends.
 #pragma once
 
+#include "core/prompt_templates.hpp"
+
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -38,6 +40,10 @@ struct Config {
   bool reward_feedback{true};
   /// Report occupied cells as "something" rather than revealing item types.
   bool opaque_look{false};
+
+  /// Every piece of text sent to the model; Session::create rejects invalid
+  /// templates.
+  PromptTemplates prompts{};
 
   friend bool operator==(const Config &, const Config &) = default;
 };

@@ -33,6 +33,7 @@ add_executable(
     tests/episode_runner_tests.cpp
     tests/gui_options_tests.cpp
     tests/metrics_writer_tests.cpp
+    tests/prompt_render_tests.cpp
     tests/prompt_tests.cpp
     tests/session_tests.cpp
     tests/world_animation_tests.cpp

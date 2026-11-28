@@ -36,8 +36,10 @@ as `pigpen_core`. Code in this layer cannot include a Scry header.
 
 | unit | responsibility |
 |---|---|
-| `config.hpp` | `Config`: the endpoint, model, seed, budgets, and the three model-visibility flags. Both front ends use it. |
-| `prompt.cpp` | Creates the system prompt from `Config`. Creates the instructions for each turn from the feedback and the optional human guidance. |
+| `config.hpp` | `Config`: the endpoint, model, seed, budgets, the three model-visibility flags, and the prompt templates. Both front ends use it. |
+| `prompt_templates.hpp` | `PromptTemplates`: every piece of text that Pig Pen sends to the model. The defaults are the built-in prompts. |
+| `prompt_render.cpp` | The `{name}` template syntax (`{{` and `}}` are literal braces). One scanner does both `check_template` and `render_template`, so they cannot disagree. |
+| `prompt.cpp` | `validate_prompts` checks each template against the placeholders that it can use. Renders the system prompt from `Config`, and the instructions for each turn from the feedback and the optional human guidance. Human guidance is appended as written, and is never expanded. |
 | `tool_responses.hpp` | Flat response aggregates, with the world outcome fields. Scry reflects over them in `src/agent`. |
 | `world_tools.cpp` | Typed world actions and scenario visibility. It takes world values. It contains no JSON, reflection, budgets, or schema code. |
 | `events.hpp` | `ToolActivity` and its append-only feed. Each item has typed application semantics, and the exact canonical argument text and result text from Scry. |
