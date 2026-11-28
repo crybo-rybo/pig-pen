@@ -47,7 +47,7 @@ score, and the log always record the true values.
 | flag | effect |
 |---|---|
 | `--hidden-values` | The system prompt does not show the item values. The model can find the values only from the tool results. |
-| `--no-reward-feedback` | The `reward` and `score` fields in `eat` results are `null`. |
+| `--no-reward-feedback` | The `reward` and `score` fields are omitted from `eat` results. |
 | `--opaque-look` | `look` shows an occupied cell as `"something"`. It does not name the item. |
 
 In the GUI, use the **Scenario** preset dropdown in the **Controls** panel. The

@@ -200,7 +200,7 @@ values.
 | flag | CLI | effect |
 |---|---|---|
 | `known_item_values` | `--hidden-values` sets it to off | On: the system prompt shows the full reward table. Off: the system prompt says that the values are hidden, and that the model can find them only from the tool feedback. |
-| `reward_feedback` | `--no-reward-feedback` sets it to off | On: a successful `eat` returns the numeric `reward` and `score`. Off: these fields stay in the response, but their values are `null`. |
+| `reward_feedback` | `--no-reward-feedback` sets it to off | On: a successful `eat` returns the numeric `reward` and `score`. Off: these fields are omitted from the response. |
 | `opaque_look` | `--opaque-look` sets it to on | On: `look` shows an occupied cell as `"something"`, and does not name the item. |
 
 `src/core/prompt.cpp` creates the system prompt. All the text that Pig Pen

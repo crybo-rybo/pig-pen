@@ -170,9 +170,10 @@ table (tick, turn, tool, arguments, result). It has a text filter.
   and the field. The log header records the file as `prompt_file`, and the
   status line names it.
 - The seed (with **Reroll + Reset**), the turn budget, the tool rounds for each
-  turn, the temperature, an optional sampling seed, and the animation speed. To
-  send the sampling seed, select its checkbox. Changes to the temperature, the
-  sampling seed, and other session settings apply only after a reset.
+  turn, the max output tokens, the temperature, an optional `top_p`, a
+  **Disable reasoning** toggle, an optional sampling seed, and the animation
+  speed. To send `top_p` or the sampling seed, select their checkboxes. Changes
+  to sampling, reasoning, and other session settings apply only after a reset.
 - *Episode*: **Play / Pause / Stop / Reset**, the current state, the log path,
   and the error (if there is one).
 - *System prompt*: a collapsible section that shows the system prompt of the
