@@ -4,14 +4,13 @@
 
 #include "world/world.hpp"
 
-#include <scry/reflection.hpp>
-
 #include <cctype>
 #include <chrono>
 #include <cstdint>
 #include <ctime>
 #include <iomanip>
 #include <optional>
+#include <scrydantic/scrydantic.hpp>
 #include <sstream>
 #include <string_view>
 #include <system_error>
@@ -92,7 +91,7 @@ struct ScenarioRecord {
 };
 
 // clang-format off: clang-format would glue the class annotations to `struct`.
-struct [[= scry::reflection::tag{"header"}]] HeaderRecord {
+struct [[= scrydantic::tag{"header"}]] HeaderRecord {
   std::string_view model{};
   std::string_view base_url{};
   double temperature{};
@@ -104,7 +103,7 @@ struct [[= scry::reflection::tag{"header"}]] HeaderRecord {
   ScenarioRecord scenario{};
 };
 
-struct [[= scry::reflection::tag{"tool"}]] ToolRecord {
+struct [[= scrydantic::tag{"tool"}]] ToolRecord {
   std::size_t turn{};
   std::uint64_t tick{};
   std::uint64_t scry_turn_id{};
@@ -113,8 +112,8 @@ struct [[= scry::reflection::tag{"tool"}]] ToolRecord {
   std::uint32_t index{};
   core::ToolKind tool{};
   /// Scry's canonical payloads, spliced verbatim after validation.
-  scry::Json args{};
-  scry::Json result{};
+  scrydantic::Json args{};
+  scrydantic::Json result{};
   world::Position before{};
   world::Position after{};
   bool action_executed{};
@@ -122,7 +121,7 @@ struct [[= scry::reflection::tag{"tool"}]] ToolRecord {
   int score_after{};
 };
 
-struct [[= scry::reflection::tag{"turn"}]] TurnLogRecord {
+struct [[= scrydantic::tag{"turn"}]] TurnLogRecord {
   std::uint32_t turn{};
   core::TurnStatus status{};
   std::string_view user_message{};
@@ -137,7 +136,7 @@ struct [[= scry::reflection::tag{"turn"}]] TurnLogRecord {
   std::int64_t latency_ms{};
 };
 
-struct [[= scry::reflection::tag{"footer"}]] FooterRecord {
+struct [[= scrydantic::tag{"footer"}]] FooterRecord {
   bool complete{};
   std::string_view finish_reason{};
   std::string_view error{};
@@ -156,7 +155,7 @@ using LogRecord =
 [[nodiscard]] std::expected<void, std::string>
 write_line(std::ofstream &stream, const std::filesystem::path &path,
            const LogRecord &record) {
-  const auto encoded = scry::reflection::encode(record);
+  const auto encoded = scrydantic::encode(record);
   if (!encoded) {
     return std::unexpected("could not encode metrics record: " +
                            encoded.error().message);

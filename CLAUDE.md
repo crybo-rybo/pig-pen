@@ -22,7 +22,7 @@ derive data again:
 
 ## Build and test
 
-GCC 16 or later (for C++26 reflection) and CMake 3.31 or later are necessary.
+GCC 16.2 or later (for C++26 reflection) and CMake 3.31 or later are necessary.
 The first configure step fetches pinned dependencies. Network access is
 necessary for this step.
 
@@ -79,8 +79,8 @@ Keep these invariants:
 - **C++26 reflection is the tool boundary, and only `pigpen_agent` uses it.**
   - The annotated arguments in `tool_contract.hpp` and the plain response
     aggregates in `core/tool_responses.hpp` are the contract with the model.
-    Scry derives JSON Schemas from them at compile time, and does all decode
-    and encode operations.
+    Scry (with Scrydantic, its reflection codec) derives JSON Schemas from
+    them at compile time, and does all decode and encode operations.
   - When you add or rename an enum value, the schema, the decode, and the
     encode change from that one declaration.
   - `WorldTools` never uses JSON. Protocol failures (unknown tool, undecodable

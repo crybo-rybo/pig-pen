@@ -77,10 +77,10 @@ decoders.
 ### Reflection is the tool boundary
 
 `WorldToolBinding` is a Scry toolbox. Its `move`, `look`, and `eat` member
-functions have `scry::reflection::tool` annotations. Before Pig Pen creates the
+functions have `scrydantic::tool` annotations. Before Pig Pen creates the
 harness, `Session` adds a `std::shared_ptr` to the binding to a standalone
 `scry::ToolRegistry`. The registry shares the ownership of the binding.
-Scry then does these steps for each tool:
+Scry, through its Scrydantic codec, then does these steps for each tool:
 
 - It gives the tool the name of its function.
 - At compile time, it makes a closed JSON Schema from the parameters

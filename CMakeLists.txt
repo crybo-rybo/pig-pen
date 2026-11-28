@@ -9,10 +9,11 @@ project(
 
 # C++26 reflection is Pig Pen's model-facing type system, and Scry's public API
 # uses it too: linking scry::scry carries -freflection. Scry's supported
-# P2996/P3394 implementation currently requires GCC 16 or newer.
+# P2996/P3394 implementation requires GCC 16.2 or newer: 16.1 has reflection
+# bugs that 16.2 fixes, and 16.0.x versions are development snapshots.
 if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR
-   CMAKE_CXX_COMPILER_VERSION VERSION_LESS 16)
-  message(FATAL_ERROR "Pig Pen requires GCC 16 or newer with C++26 reflection")
+   CMAKE_CXX_COMPILER_VERSION VERSION_LESS 16.2)
+  message(FATAL_ERROR "Pig Pen requires GCC 16.2 or newer with C++26 reflection")
 endif()
 
 # Pig Pen uses no C++ modules; skip the per-TU module dependency scan.

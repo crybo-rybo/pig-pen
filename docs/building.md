@@ -6,14 +6,16 @@
 |---|---|
 | CMake 3.31 or later | The presets use schema version 6. |
 | Ninja | The presets use the Ninja generator. |
-| GCC 16 or later | Necessary for C++26 P2996/P3394 reflection. The build uses `-std=c++26 -freflection`. |
+| GCC 16.2 or later | Necessary for C++26 P2996/P3394 reflection. The build uses `-std=c++26 -freflection`. GCC 16.1 has reflection bugs, and 16.0.x versions are development snapshots. |
 | Python 3 | Necessary when the test suite is on. Python runs the integration tests at the public boundary. |
 | libcurl | The Scry HTTP transport links to libcurl. |
 | OpenGL 3.2 or later | Necessary only for the GUI target. SDL3 creates the platform context. |
 
 The configure step gets all other dependencies at pinned versions.
 `cmake/dependencies.cmake` and `cmake/testing.cmake` specify these
-dependencies: [Scry](https://github.com/crybo-rybo/scry), SDL3, Dear ImGui,
+dependencies: [Scry](https://github.com/crybo-rybo/scry) (which fetches
+[Scrydantic](https://github.com/crybo-rybo/scrydantic), its reflection codec),
+SDL3, Dear ImGui,
 and, for the tests, Catch2 and nlohmann/json. The first configure step clones
 them. Network access is necessary for this step, and it takes some minutes.
 Later configure steps use the files in `build/<preset>/_deps` again.
@@ -24,22 +26,20 @@ To install the packages on Arch Linux, use this command:
 sudo pacman -S --needed gcc cmake ninja python curl libgl mesa libx11 libxcursor libxext libxfixes libxi libxinerama libxkbcommon libxrandr libxrender libxss libxtst wayland wayland-protocols
 ```
 
-To install the packages on Ubuntu 24.04 (also used by GitHub Actions), use the
-commands below. The default Ubuntu 24.04 repositories do not have GCC 16, so
-the commands add the toolchain PPA first:
+GitHub Actions builds in the official `gcc:16.2.0` image (Debian trixie). The
+Ubuntu toolchain PPA has only GCC 16 development snapshots, which Scry does not
+accept. To install the packages in that image, or on Debian trixie with GCC
+16.2, use these commands:
 
 ```sh
-sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
-sudo apt-get update
-sudo apt-get install -y --no-install-recommends \
-  g++-16 ninja-build pkg-config python3 python3-pip \
+apt-get update
+apt-get install -y --no-install-recommends \
+  cmake ninja-build pkg-config python3 \
   libcurl4-openssl-dev libgl1-mesa-dev \
   libx11-dev libxcursor-dev libxext-dev libxfixes-dev \
   libxi-dev libxinerama-dev libxkbcommon-dev libxrandr-dev \
   libxrender-dev libxss-dev libxtst-dev \
   libwayland-dev wayland-protocols
-# Ubuntu 24.04 has CMake 3.28. Install CMake 3.31 or later with pip.
-python3 -m pip install --user --break-system-packages 'cmake>=3.31'
 ```
 
 ## macOS
@@ -122,8 +122,8 @@ the cache has these options set to `OFF`.
 
 Pig Pen uses C++26 reflection only in `pigpen_agent`. All other code builds as
 C++23 (refer to [Architecture](architecture.md#build-layout)). But
-`pigpen_agent` and Scry need GCC 16. Because of this, the configure step does
-not accept compilers that are not GNU, or GCC versions before 16. Scry also
+`pigpen_agent` and Scry need GCC 16.2. Because of this, the configure step
+does not accept compilers that are not GNU, or GCC versions before 16.2. Scry also
 does a compile probe for the exact P2996/P3394 annotation-query features that
 Pig Pen uses.
 
@@ -152,7 +152,7 @@ cmake --preset dev \
 Use an absolute path. If the path is relative, CMake gives a warning, because
 relative `FETCHCONTENT_SOURCE_DIR_*` values depend on the calling scope. If
 the checkout does not supply the `scry::scry` target, or does not pass the Scry
-GCC 16 capability probe, the configure step fails.
+GCC 16.2 capability probe, the configure step fails.
 
 The configure step also accepts the deprecated `PIGPEN_SCRY_SOURCE` option as
 an alias, and gives a deprecation warning. With this option, a relative path
@@ -176,7 +176,7 @@ proxy settings. The configure log shows the `GIT_PROGRESS` output.
 pinned tag.** `FetchContent` keeps a cache in `build/<preset>/_deps`. Remove
 that directory or the full build directory. Then do the configure step again.
 
-**CMake shows an older compiler after you install GCC 16.** CMake keeps the
+**CMake shows an older compiler after you install GCC 16.2.** CMake keeps the
 compiler selection in the cache of each build directory. Configure again in a
 new directory. On systems that install compiler executables with version
 names, you can also run

@@ -131,7 +131,7 @@ struct ScriptedWorld {
 } // namespace
 
 static_assert(
-    scry::reflection::input_schema_v<pigpen::agent::DirectionArguments> ==
+    scrydantic::input_schema_v<pigpen::agent::DirectionArguments> ==
     R"({"additionalProperties":false,"properties":{"direction":{"description":"Cardinal direction: north, south, east, or west","enum":["north","south","east","west"],"type":"string"}},"required":["direction"],"type":"object"})");
 
 TEST_CASE(
@@ -139,10 +139,9 @@ TEST_CASE(
   pigpen::world::World world{9};
   pigpen::core::WorldTools tools{world};
   const auto moved = tools.move(pigpen::world::Direction::east);
-  const auto arguments =
-      scry::reflection::encode(pigpen::agent::DirectionArguments{
-          .direction = pigpen::world::Direction::east});
-  const auto response = scry::reflection::encode(moved);
+  const auto arguments = scrydantic::encode(pigpen::agent::DirectionArguments{
+      .direction = pigpen::world::Direction::east});
+  const auto response = scrydantic::encode(moved);
 
   REQUIRE(arguments.has_value());
   REQUIRE(response.has_value());
@@ -166,10 +165,9 @@ TEST_CASE("world tools export their reflected contract without a harness") {
   CHECK(tools[0].at("name") == "move");
   CHECK(tools[1].at("name") == "look");
   CHECK(tools[2].at("name") == "eat");
-  CHECK(
-      tools[0].at("input_schema") ==
-      nlohmann::json::parse(
-          scry::reflection::input_schema_v<pigpen::agent::DirectionArguments>));
+  CHECK(tools[0].at("input_schema") ==
+        nlohmann::json::parse(
+            scrydantic::input_schema_v<pigpen::agent::DirectionArguments>));
   CHECK(tools[2].at("input_schema") ==
         nlohmann::json::parse(R"({"additionalProperties":false,)"
                               R"("properties":{},"required":[],)"
@@ -209,7 +207,7 @@ TEST_CASE("Scry bounds requested calls across batches and resets each turn") {
   CHECK(run.calls[0].is_error);
   CHECK(run.calls[0].result.text.find("north, south, east, west") !=
         std::string::npos);
-  CHECK(run.calls[2].result.text.find("registered tools: eat, look, move") !=
+  CHECK(run.calls[2].result.text.find("known tools: eat, look, move") !=
         std::string::npos);
   CHECK(run.calls[4].is_error);
   CHECK(run.calls[5].is_error);

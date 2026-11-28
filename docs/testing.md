@@ -23,7 +23,7 @@ must be able to listen on 127.0.0.1.
 The configure step is also a check for reflection support. It does these
 steps:
 
-1. It makes sure that GCC 16 or later and a Python 3 interpreter are
+1. It makes sure that GCC 16.2 or later and a Python 3 interpreter are
    available.
 2. It asks Scry to probe for the P2996/P3394 features that Pig Pen uses.
 3. If these features are not available, it fails before compilation starts.

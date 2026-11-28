@@ -57,8 +57,9 @@ to_outcome(scry::Result<scry::Completion> finished) {
         finished.error().category == scry::ErrorCategory::cancelled
             ? core::TurnStatus::cancelled
             : core::TurnStatus::error;
-    // Scry 0.7 synthesizes cancellation errors without an attempt count,
-    // even after requests reached the provider. Do not report that as zero.
+    // Scry (through 0.10) synthesizes cancellation errors without an attempt
+    // count, even after requests reached the provider. Do not report that as
+    // zero.
     const auto attempts =
         status == core::TurnStatus::cancelled && finished.error().attempt == 0
             ? std::nullopt

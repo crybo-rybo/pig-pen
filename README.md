@@ -58,7 +58,7 @@ In the GUI, use the **Scenario** preset dropdown in the **Controls** panel. The
 
 Before you build Pig Pen, install these tools:
 
-- GCC 16 or later (for C++26 reflection)
+- GCC 16.2 or later (for C++26 reflection)
 - CMake 3.31 or later
 - Ninja
 - libcurl

@@ -40,13 +40,13 @@ public:
   void flush_pending_activity();
 
   // clang-format off: keep each P3394 annotation on its own line.
-  [[= scry::reflection::tool{"Move one cell north, south, east, or west."}]]
+  [[= scrydantic::tool{"Move one cell north, south, east, or west."}]]
   core::MoveToolResponse move(const scry::ToolCallContext &context,
                         DirectionArguments arguments);
-  [[= scry::reflection::tool{"Scan every cell in one direction to the wall."}]]
+  [[= scrydantic::tool{"Scan every cell in one direction to the wall."}]]
   core::LookToolResponse look(const scry::ToolCallContext &context,
                         DirectionArguments arguments);
-  [[= scry::reflection::tool{"Eat the item on the current cell, if present."}]]
+  [[= scrydantic::tool{"Eat the item on the current cell, if present."}]]
   core::EatToolResponse eat(const scry::ToolCallContext &context);
   // clang-format on
 
