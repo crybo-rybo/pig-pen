@@ -1,22 +1,21 @@
-# Run Pig Pen
+# Running Pig Pen
 
-Both front ends connect to an OpenAI-compatible chat endpoint. The default
-endpoint is Ollama on `http://127.0.0.1:11434/v1`. There is no default model.
-Before you run Pig Pen, pull the model that you want to use:
+Both the GUI and CLI connect to an OpenAI-compatible chat endpoint. By default,
+they talk to Ollama at `http://127.0.0.1:11434/v1`. Pig Pen doesn't pick a
+default model, so pull one first:
 
 ```sh
-ollama serve          # if the server is not on
+ollama serve          # if Ollama isn't already running
 ollama pull YOUR_MODEL
 ```
 
-You can also use other OpenAI-compatible servers. To do this, set `--base-url`
-(CLI) or the **Base URL** field (GUI) to the server address. If the environment
-has `PIGPEN_API_KEY`, Pig Pen sends its value as the credential. Local Ollama
-does not use a credential.
+To use another OpenAI-compatible server, pass `--base-url` (CLI) or edit
+**Base URL** (GUI). If `PIGPEN_API_KEY` is set in your environment, Pig Pen
+sends it as the bearer token. Local Ollama doesn't need a key.
 
-The model operates on its own. You do not write a user prompt. The system
-prompt tells the blob to explore without help. For each turn, Pig Pen sends an
-automatic turn instruction until the episode ends.
+The model plays autonomously—you don't have to chat with it to keep it moving.
+The system prompt explains the pen and tools, and Pig Pen sends a short
+automatic turn prompt on every turn until the episode ends.
 
 ## Headless CLI
 
@@ -24,22 +23,20 @@ automatic turn instruction until the episode ends.
 ./build/dev/pig-pen-headless --model YOUR_MODEL --turns 4 --seed 42
 ```
 
-The `--model` option is necessary. Pig Pen does not find model names, change
-them, or supply a default name. It sends the value without change to the
-configured server:
+`--model` is required and passed straight through to the server unchanged:
 
 ```sh
 ./build/dev/pig-pen-headless --model llama3.1:8b-instruct-q4_K_M
 ```
 
-The CLI prints this data:
+The CLI prints:
 
-- At the start, the session settings and the log path. `prompts=` shows the
-  `--prompts` file, or `built-in`.
-- The assistant text, when each streamed chunk arrives.
-- One line for each decoded world-tool call, with the position before and
-  after the call.
-- At the end, a summary.
+- Session settings and the log file path at startup (`prompts=` shows the
+  `--prompts` path, or `built-in`).
+- Streamed assistant text chunks as they arrive.
+- One line per decoded world-tool call, including the blob's position before
+  and after.
+- A final summary line when the episode finishes.
 
 ```
 session model="llama3.1:8b-instruct-q4_K_M" base_url="http://127.0.0.1:11434/v1" seed=42 turns=4 max_tool_rounds=5 max_world_tool_calls_per_turn=4 max_output_tokens=2048 temperature=0 top_p=unset reasoning_mode=disabled sampling_seed=unset prompts=built-in
@@ -52,76 +49,70 @@ summary finish_reason=turn_budget turns_used=4 turn_budget=4 score=1 tool_calls=
 log_path="logs/20260807-101500-123-llama3.1_8b-instruct-q4_K_M-42.jsonl"
 ```
 
-The CLI prints one line for each streamed chunk of assistant text, so the
-output has many lines. If you want the text of a turn in one piece, send the
-output to a file or read the JSONL log. Tool lines go to stdout. Errors,
+Assistant output is printed one chunk per line as it streams. For the assembled
+text of each turn, check the JSONL log. Tool lines go to stdout; errors,
 timeouts, and signal notices go to stderr.
 
-Pig Pen asks the provider to limit each response to `--max-output-tokens` output
-tokens (default `2048`). The prompt tells the model to call the registered world
-tools. It tells the model not to use extended thinking, and not to describe the
-actions that it will do. For the call budget and the round limit of each turn,
-refer to [Tool errors and limits](world.md#tool-errors-and-limits).
+Each provider request is capped at `--max-output-tokens` (default `2048`). The
+built-in prompt nudges the model to call tools instead of rambling or writing
+out long plans. For per-turn call budgets and round limits, see
+[Tool errors and limits](world.md#tool-errors-and-limits).
 
 ### Options
 
-| flag | default | description |
+| Flag | Default | Description |
 |---|---|---|
-| `--base-url URL` | `http://127.0.0.1:11434/v1` | model endpoint |
-| `--model NAME` | *(necessary)* | exact model identifier that Pig Pen sends to the server |
-| `--seed INTEGER` | `0` | world seed. It sets the item positions. |
-| `--turns INTEGER` | `20` | turn budget, 1 to 10000 |
-| `--max-tool-rounds INTEGER` | `5` | maximum tool rounds in one turn, 1 to 64 |
-| `--max-output-tokens INTEGER` | `2048` | output token limit per request, 1 to 131072 |
-| `--temperature NUMBER` | `0.0` | model sampling temperature, 0.0 to 2.0. It is independent of the world seed. |
-| `--top-p NUMBER` | *(not set)* | nucleus sampling `top_p`, 0.0 to 1.0. Pig Pen sends it only when set. |
-| `--reasoning-mode MODE` | `disabled` | `disabled` (send `reasoning_effort: "none"`) or `provider_default` (omit) |
-| `--sampling-seed INTEGER` | *(not set)* | provider sampling seed, 0 to 4294967295. Pig Pen sends it as the `seed` field of the request only when you give it. |
-| `--timeout-seconds INTEGER` | `300` | wall-clock time limit for the full episode, 1 to 86400 |
-| `--log-dir PATH` | `logs` | directory for the JSONL file |
-| `--prompts FILE` | *(built-in text)* | JSON prompt templates. Refer to [Prompt files](prompts.md). |
-| `--prompt-variant NAME` | `default` | free-form label that Pig Pen writes in the log header. It does not change the prompts. |
-| `--input TEXT` | *(none)* | human guidance that Pig Pen adds to the automatic turn instruction of the first turn |
-| `--hidden-values` | off | removes the item reward table from the system prompt |
-| `--no-reward-feedback` | off | removes the numeric reward and the current score from `eat` results |
-| `--opaque-look` | off | `look` shows occupied cells as `"something"`, and does not name the item |
-| `--help` | | prints the full interface and stops |
+| `--base-url URL` | `http://127.0.0.1:11434/v1` | Model server endpoint. |
+| `--model NAME` | *(required)* | Exact model identifier sent to the server. |
+| `--seed INTEGER` | `0` | World seed (controls item placement). |
+| `--turns INTEGER` | `20` | Turn budget (`1`–`10000`). |
+| `--max-tool-rounds INTEGER` | `5` | Maximum tool rounds per turn (`1`–`64`). |
+| `--max-output-tokens INTEGER` | `2048` | Output token cap per request (`1`–`131072`). |
+| `--temperature NUMBER` | `0.0` | Sampling temperature (`0.0`–`2.0`), independent of world seed. |
+| `--top-p NUMBER` | *(unset)* | Nucleus sampling `top_p` (`0.0`–`1.0`); omitted when unset. |
+| `--reasoning-mode MODE` | `disabled` | `disabled` (sends `reasoning_effort: "none"`) or `provider_default` (omits it). |
+| `--sampling-seed INTEGER` | *(unset)* | Provider sampling seed (`0`–`4294967295`); sent as `seed` only when set. |
+| `--timeout-seconds INTEGER` | `300` | Wall-clock timeout for the episode (`1`–`86400`). |
+| `--log-dir PATH` | `logs` | Directory for the JSONL log file. |
+| `--prompts FILE` | *(built-in)* | Custom JSON prompt templates (see [Prompt files](prompts.md)). |
+| `--prompt-variant NAME` | `default` | Free-form label recorded in the log header (does not alter prompts). |
+| `--input TEXT` | *(none)* | Human guidance appended to the first turn's instruction. |
+| `--hidden-values` | off | Omit the item reward table from the system prompt. |
+| `--no-reward-feedback` | off | Omit `reward` and `score` from `eat()` responses. |
+| `--opaque-look` | off | Report occupied cells in `look()` as `"something"` instead of naming the item. |
+| `--help` | | Print usage and exit. |
 
-You can write a value in two ways: `--seed 42` or `--seed=42`. The last four
-flags (`--hidden-values`, `--no-reward-feedback`, `--opaque-look`, and
-`--help`) do not take a value.
+Value flags accept both `--seed 42` and `--seed=42`. The last four flags take
+no value.
 
-The `--seed` option sets the world. The `--sampling-seed` option asks the model
-server to set its sampling. These two options are independent. The server
-controls if a sampling seed gives repeatable results, and only on a best-effort
-basis. On one server, the same seed, model, prompt, and temperature frequently
-give the same run again. Results do not stay the same across different models,
-servers, or server versions. Scry sends the value to the server and gives no
-other guarantee.
+`--seed` and `--sampling-seed` are completely separate: `--seed` determines the
+pen layout, while `--sampling-seed` asks the model server for best-effort
+repeatable sampling. On the same server, keeping the model, prompt,
+temperature, and sampling seed fixed often replays the same run, but providers
+don't guarantee strict determinism—especially across different servers or
+versions.
 
-The three scenario flags change only the data that Pig Pen gives to the model.
-The world, the score, and the log always record the true values. For the exact
-effect of each flag, refer to
+The three scenario flags only change what the model is told; the simulation,
+score, and log always record ground truth. See
 [What the model sees](world.md#what-the-model-sees).
 
 ### Exit codes
 
-| code | description |
+| Code | Meaning |
 |---|---|
-| `0` | The episode finished with at least one decoded world-tool call. |
-| `1` | A runtime error occurred, or the episode ended with `error`, `cancelled`, or `stopped`. |
-| `2` | The command line is not valid, or the `--prompts` file cannot be loaded. |
-| `3` | The `--timeout-seconds` time limit ended. |
-| `4` | Pig Pen could not write the metrics log. |
-| `5` | The episode completed without a decoded world-tool call. |
-| `130` / `143` | `SIGINT` / `SIGTERM` |
+| `0` | Episode finished with at least one decoded world-tool call. |
+| `1` | Runtime error, or episode ended with `error`, `cancelled`, or `stopped`. |
+| `2` | Invalid CLI arguments, or `--prompts` failed to load. |
+| `3` | Episode hit `--timeout-seconds`. |
+| `4` | Failed to write the metrics log. |
+| `5` | Episode finished with zero decoded world-tool calls. |
+| `130` / `143` | Interrupted by `SIGINT` / `SIGTERM`. |
 
-`SIGINT` and `SIGTERM` start a cooperative cancellation. The CLI continues to
-pump until the cancellation callback for the active turn arrives. This makes
-sure that Pig Pen writes the JSONL footer. Then the CLI stops with the
-conventional status. After a timeout, the CLI waits 15 seconds for the
-cancellation, and then it stops. If Pig Pen cannot write the metrics log, the
-episode ends immediately with the finish reason `error` and exit code 4.
+`SIGINT` and `SIGTERM` trigger cooperative cancellation: the CLI keeps pumping
+until the in-flight turn's cancel callback arrives so the JSONL footer is still
+written cleanly before exiting. On a timeout, the CLI waits up to 15 seconds
+for cancellation before giving up. If the metrics writer fails, the episode
+ends immediately with finish reason `error` and exit code `4`.
 
 ## GUI
 
@@ -129,89 +120,67 @@ episode ends immediately with the finish reason `error` and exit code 4.
 ./build/dev/pig-pen --model YOUR_MODEL
 ```
 
-The `--model NAME` option puts the name in the **Model (required)** field of
-the **Controls** panel. Then the GUI starts the episode automatically. The
-`--base-url URL` option sets the initial endpoint in the same way, and the
-`--prompts FILE` option sets the initial **Prompt file**. You can use the
-`--option=value` syntax with the three options.
+Passing `--model NAME` fills in **Model (required)** and starts the episode
+right away. `--base-url URL` and `--prompts FILE` pre-fill their fields in the
+same way. All three accept `--option=value`.
 
-If you do not give `--model`, the window opens without an episode. It waits
-until you select a model. You can dock the panels. The GUI keeps the layout in
-`imgui.ini` next to the working directory.
+Without `--model`, the GUI opens idle until you enter a model name and press
+**Play** or **Reset**. Panels are dockable and save their layout to `imgui.ini`
+in the working directory.
 
-**World**: This panel shows the full 10×10 pen, with `(0,0)` at the south-west
-corner. Cells that the model did not observe have a dark tint, and observed
-cells have a teal outline. Colored glyphs show the items, and the teal dot is
-the blob. The panel shows each `look`, `move`, and `eat` action one at a time. A burst
-of tool calls shows as a sequence, not as a teleport. Put the
-cursor on a cell to see its coordinates, its item, and its observed state.
+- **World**: The 10×10 pen with `(0,0)` at the south-west corner. Unseen cells
+  have a dark fog-of-war tint; observed cells have a teal outline. Colored
+  glyphs mark items and the teal dot is the blob. Bursts of tool calls animate
+  one step at a time instead of teleporting. Hover any cell to inspect its
+  coordinates, item, and observed status.
+- **Transcript**: Automatic turn instructions, human guidance, decoded
+  world-tool calls, and streamed model narration, each color-coded. Scrolls
+  automatically by default and flags turns with zero decoded world-tool calls.
+- **Event Log**: Searchable table of every decoded world-tool call (tick, turn,
+  tool, arguments, result).
+- **Controls**:
+  - *Connection*: Base URL and model name.
+  - *Scenario*: Preset dropdown (**Default**, **Hidden values**, **No reward
+    feedback**, **Opaque look**, **Blind learning**) plus individual checkboxes
+    (toggling a checkbox switches the dropdown to **Custom**). The preset name
+    is saved to the log as `prompt_variant`. **Prompt file** loads a JSON
+    template file (empty = built-in) and reloads it on every **Reset**, showing
+    inline errors without discarding the current session if loading fails.
+  - *Session parameters*: World seed (with **Reroll + Reset**), turn budget,
+    tool rounds per turn, max output tokens, temperature, optional `top_p`,
+    **Disable reasoning** toggle, optional sampling seed, and animation speed.
+    Use the checkboxes next to `top_p` and sampling seed to include them in
+    requests. All session settings apply on **Reset**; animation speed applies
+    immediately.
+  - *Episode*: **Play / Pause / Stop / Reset**, current state, log path, and
+    any error message.
+  - *System prompt*: Collapsible view of the rendered system prompt for the
+    active session.
+- **Guidance**: FIFO queue of hints delivered to the model one per turn. Rows
+  show `Pending for turn N` or `Sent on turn N`, and you can remove pending
+  items individually or clear them all (even while paused).
+- **Stats**: Live score, turns used vs. budget, last turn latency, finish
+  reason, per-item eat counts, per-tool call counts, and transport/animation
+  queue depths.
 
-**Transcript**: This panel shows automatic turn instructions, human guidance,
-decoded world-tool calls, and model narration. Each type has a different label.
-By default, the panel scrolls automatically. If a turn has no decoded
-world-tool call, the panel shows a notice for that turn. This also applies to
-a turn that has only calls that are not valid.
-
-**Event Log**: This panel shows each decoded world-tool call as a row in a
-table (tick, turn, tool, arguments, result). It has a text filter.
-
-**Controls**: This panel has these controls:
-
-- *Connection*: the base URL and the model name.
-- *Scenario*: a preset dropdown, and a checkbox for each of the three scenario
-  flags. The presets are Default, Hidden values, No reward feedback, Opaque
-  look, and Blind learning. If you change a checkbox, the dropdown changes to
-  `Custom`. Pig Pen writes the preset name to the log as `prompt_variant`.
-  The **Prompt file** field takes a JSON prompt file (refer to
-  [Prompt files](prompts.md)). If it is empty, Pig Pen uses the built-in
-  text. Pig Pen reads the file again each time it creates a session, so you
-  can edit the file and push **Reset**. If the file does not load, the
-  current session stays, and the panel shows the error, which names the file
-  and the field. The log header records the file as `prompt_file`, and the
-  status line names it.
-- The seed (with **Reroll + Reset**), the turn budget, the tool rounds for each
-  turn, the max output tokens, the temperature, an optional `top_p`, a
-  **Disable reasoning** toggle, an optional sampling seed, and the animation
-  speed. To send `top_p` or the sampling seed, select their checkboxes. Changes
-  to sampling, reasoning, and other session settings apply only after a reset.
-- *Episode*: **Play / Pause / Stop / Reset**, the current state, the log path,
-  and the error (if there is one).
-- *System prompt*: a collapsible section that shows the system prompt of the
-  current session, as the log header records it.
-
-**Guidance**: Pig Pen keeps guidance messages in a FIFO queue. It sends one
-message for each model turn. Each row shows `Pending for turn N` or
-`Sent on turn N`. You can remove pending rows one at a time or all together.
-You can also do this when the episode is paused.
-
-Changes to the connection and the scenario do not change an active episode.
-Until you push **Reset**, the panel shows "Pending settings apply on Reset".
-**Reset** builds the world, the conversation, the tool registry, and the log
-again as one new session, and reads the prompt file again. Changes to the animation speed apply immediately.
-
-**Stats**: This panel shows these values:
-
-- the score
-- the turns used and the turn budget
-- the latency of the last turn
-- the finish reason
-- the items eaten, for each item type
-- the call count for each tool
-- the queue depths of the transport and the animation
+Editing connection or scenario controls never mutates a running episode—the
+panel shows `"Pending settings apply on Reset"` until you hit **Reset**, which
+tears down the session and spins up a fresh world, conversation, tool registry,
+and log.
 
 ## How an episode ends
 
-An episode ends for one of five reasons. The log footer records the reason as
-`finish_reason`:
+Every finished episode records one of five `finish_reason` values in its log
+footer:
 
-| reason | when |
+| Reason | When it happens |
 |---|---|
-| `turn_budget` | The episode used all turns in the turn budget. |
-| `objective_complete` | The blob ate all items with a positive value. Toadstools can remain. |
-| `stopped` | The user pushed **Stop**, or the CLI got a signal or a timeout. |
-| `cancelled` | The active model turn ended with a cancellation. |
-| `error` | The transport, the model turn, or the metrics writer had a terminal failure. Pig Pen does not try again. |
+| `turn_budget` | The model used all turns in the budget. |
+| `objective_complete` | Every positive-value item has been eaten (remaining toadstools don't matter). |
+| `stopped` | You clicked **Stop**, or the CLI caught a signal or timed out. |
+| `cancelled` | The active model turn ended via cancellation. |
+| `error` | A terminal failure in the transport, model turn, or metrics writer (Pig Pen does not retry). |
 
-If you close the window or reset during an episode, Pig Pen still writes a
-footer. This footer has `"complete": false` and the reason `abandoned`. Pig Pen
-does not leave a truncated log.
+Closing the window or hitting **Reset** mid-episode still writes a footer with
+`"complete": false` and `"finish_reason": "abandoned"`, so logs are never left
+truncated.

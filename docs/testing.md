@@ -1,11 +1,11 @@
-# Test Pig Pen
+# Testing Pig Pen
 
 ```sh
-just test              # build the dev preset, then run ctest
-just ci                # format + lint + dev/release/headless (the GitHub PR checks)
+just test   # build the dev preset and run ctest
+just ci     # format + lint + dev/release/headless builds and tests
 ```
 
-If you do not use `just`, use these commands:
+Without `just`:
 
 ```sh
 cmake --preset dev
@@ -13,109 +13,93 @@ cmake --build --preset dev
 ctest --preset dev
 ```
 
-The suite completes in a few seconds. After the configure step gets the
-dependencies, **an external model server and external network access are not
-necessary**. The unit tests use fake transports and the public scripted
-HTTP server from Scry on loopback. The CLI integration test sends real Scry and
-curl traffic to a loopback stub. You can run the full suite offline. The tests
-must be able to listen on 127.0.0.1.
+The test suite finishes in a few seconds. Once CMake has fetched dependencies,
+**no model server or internet access is needed**. Unit tests use fake
+transports and Scry's scripted loopback HTTP server, and the CLI integration
+tests send real Scry/libcurl traffic to a local Python stub. The only
+requirement is being able to bind to `127.0.0.1`.
 
-The configure step is also a check for reflection support. It does these
-steps:
+Configure also checks reflection support up front: it requires GCC 16.2+ and
+Python 3, and asks Scry to probe for the P2996/P3394 reflection features Pig
+Pen relies on so unsupported toolchains fail fast before compilation.
 
-1. It makes sure that GCC 16.2 or later and a Python 3 interpreter are
-   available.
-2. It asks Scry to probe for the P2996/P3394 features that Pig Pen uses.
-3. If these features are not available, it fails before compilation starts.
+## What's in the suite
 
-## Test contents
+CTest runs two groups of tests.
 
-`ctest` finds two types of tests.
+### Catch2 binaries
 
-**Catch2 cases.** These cases come from two binaries:
+- `pigpen_tests` (C++23)
+- `pigpen_reflection_tests` (C++26 + `-freflection`, containing only
+  `scry_transport_tests.cpp` so Scry headers stay isolated)
 
-- `pigpen_tests`, which compiles as C++23.
-- `pigpen_reflection_tests`, which isolates reflection. It contains only
-  `scry_transport_tests.cpp`, because that file includes the Scry headers.
+`catch_discover_tests` registers each test case individually:
 
-`catch_discover_tests` registers each case separately. The cases test these
-items:
-
-| file | tests |
+| File | Covers |
 |---|---|
-| `tests/world_tests.cpp` | Grid constants, item placement from the seed, movement, and wall failures. `look` rays, the `eat` action, and the score. The end of positive items, and seed determinism with `World::dump()`. |
-| `tests/world_tools_tests.cpp` | flat typed responses, and the `opaque_look` and `reward_feedback` toggles |
-| `tests/scry_transport_tests.cpp` | These tests use `scry::testing::ScriptedServer`, so each scripted turn goes through libcurl and HTTP. They test compile-time reflected schemas, `skip_null` wire response encoding, `calls_remaining_this_turn` accounting, and standalone registry manifests. They test native call budgets across batches and turns, decode errors that the model sees, `top_p` and `reasoning_mode` forwarding, and recoverable `FinishReason::length` truncation. They test exact dispatch payloads and identity, and side effects of a dispatch failure and of shutdown. They also test admission after objective completion and log failure, history preservation at the round limit, cancellation, and transport lifetime. They test attempt counts after retries, cancellation, and round limits, including a provider failure after a tool round. They check the HTTP status, provider error code, and request ID in a turn error. |
-| `tests/prompt_tests.cpp` | config defaults, and that each prompt flag does what it claims. This includes hidden rewards, and the separation of automatic recovery instructions from human guidance. |
-| `tests/episode_runner_tests.cpp` | the turn loop with a scripted transport: budget exhaustion, pause and resume, a stop that cancels an active turn, objective completion, terminal errors and log errors, and queued human input |
-| `tests/prompt_file_tests.cpp` | `prompts/default.json` is the built-in text, `prompts/terse.json` changes only its two templates, the encode and decode round trip, and errors that name the file and the field (an unknown key, a value that is not a string, malformed JSON, a bad placeholder, a missing file) |
-| `tests/metrics_writer_tests.cpp` | header, tool, turn, and footer reconciliation, the prompt fields of the header, the incomplete footer at destruction, and footer finality |
-| `tests/session_tests.cpp` | config rejection, and that a session atomically owns a seeded world and a registered tool harness |
-| `tests/world_animation_tests.cpp` | how the typed activity feed becomes an ordered visual timeline, with a time that the caller supplies |
-| `tests/gui_options_tests.cpp` | GUI startup parser for the model, endpoint, and prompt file arguments. This includes the two value syntaxes and input that is not valid. |
+| `tests/world_tests.cpp` | Grid constants, seeded item placement, movement and wall collisions, `look` rays, `eat` and scoring, objective completion, and byte-for-byte seed determinism via `World::dump()`. |
+| `tests/world_tools_tests.cpp` | Flat typed tool responses plus the `opaque_look` and `reward_feedback` toggles. |
+| `tests/scry_transport_tests.cpp` | Full HTTP/libcurl round trips against `scry::testing::ScriptedServer`: compile-time reflected schemas, `skip_null` wire encoding, `calls_remaining_this_turn`, standalone registry manifests, turn call budgets across batches/turns, model-visible decode errors, `top_p` and `reasoning_mode` forwarding, recoverable `FinishReason::length` truncation, exact dispatch payloads, dispatch-failure and shutdown side effects, post-completion/log-failure admission refusals, round-limit history preservation, cancellation, transport lifetime, attempt counts, and formatted provider error details. |
+| `tests/prompt_tests.cpp` | Config defaults, prompt-flag effects (including hidden values), and separation of automatic recovery notices from human guidance. |
+| `tests/episode_runner_tests.cpp` | Turn loop via scripted transport: turn budget exhaustion, pause/resume, stop cancelling an active turn, objective completion, terminal/log errors, and queued guidance. |
+| `tests/prompt_file_tests.cpp` | `prompts/default.json` matching compiled defaults, `prompts/terse.json` partial overrides, encode/decode round trips, and file/field diagnostics on unknown keys, non-string values, bad JSON, invalid placeholders, and missing files. |
+| `tests/metrics_writer_tests.cpp` | Header/tool/turn/footer reconciliation, header prompt fields, abandoned footer on early destruction, and footer finality. |
+| `tests/session_tests.cpp` | Config validation and atomic ownership of the seeded world and registered tool harness. |
+| `tests/world_animation_tests.cpp` | Turning the typed activity feed into an ordered visual timeline using caller-supplied timestamps. |
+| `tests/gui_options_tests.cpp` | GUI CLI option parsing (`--model`, `--base-url`, `--prompts`, both value syntaxes, and invalid inputs). |
 
-**CLI tests.** `cmake/testing.cmake` registers these tests:
+### CLI tests
 
-- `pigpen_headless_integration`: `tests/headless_integration_tests.py` runs
-  the CLI against a loopback OpenAI-compatible stub, through the real Scry and
-  curl path. It tests how the CLI reads argv (with `--sampling-seed`,
-  `--max-output-tokens`, `--top-p`, and `--reasoning-mode`), and
-  the tool result that goes back to the provider. It also tests stdout, the
-  JSONL log on disk, and the exit codes. Exit code `0` is for a valid `move`, and exit code `5` is for
-  only a schema-invalid call. A `--prompts` file must change the turn
-  message and the log header, and a file with a bad placeholder must give exit
-  code `2`.
-- `pigpen_headless_help`: makes sure that `--help` exits with code 0.
+Registered in `cmake/testing.cmake`:
+
+- `pigpen_headless_integration` (`tests/headless_integration_tests.py`): runs
+  `pig-pen-headless` against a loopback OpenAI-compatible stub over real
+  Scry/libcurl, checking CLI flag forwarding (`--sampling-seed`,
+  `--max-output-tokens`, `--top-p`, `--reasoning-mode`), tool results returned
+  to the provider, stdout, JSONL logs, exit code `0` (valid `move`), exit code
+  `5` (schema-invalid calls only), `--prompts` overrides, and exit code `2` on
+  bad placeholders.
+- `pigpen_headless_help`: verifies `--help` exits `0`.
 - `pigpen_headless_requires_model`, `pigpen_headless_rejects_invalid_bounds`
   (`--max-tool-rounds 65`), `pigpen_headless_rejects_invalid_temperature`
   (`--temperature nan`), and `pigpen_headless_rejects_invalid_sampling_seed`
-  (a value above the 32-bit range): each test passes only if the CLI prints
-  the correct option diagnostic.
-- `pigpen_headless_graceful_sigint` / `_sigterm`:
-  `tests/headless_signal_tests.py` does these steps:
-  1. It starts a stub socket server on a loopback port.
-  2. It points the CLI to the server, and sends an exact tagged model
-     identifier.
-  3. It makes sure that the HTTP request and the JSONL header have that
-     identifier.
-  4. It makes sure that the exit status is `128 + signal`, that the cancelled
-     turn records its unavailable attempt count as `null`, and that the JSONL
-     file still ends with a final footer.
+  (above 32-bit range): verify option error diagnostics.
+- `pigpen_headless_graceful_sigint` / `_sigterm`
+  (`tests/headless_signal_tests.py`, UNIX only): starts a loopback stub, passes
+  a tagged model identifier, verifies it reaches the HTTP request and log
+  header, and checks that `SIGINT`/`SIGTERM` produce exit status `128 + signal`,
+  `attempts: null` on the cancelled turn, and a clean JSONL footer.
 
-When the tests are on, Python 3 is necessary. The two signal tests register
-only on UNIX. The loopback integration test runs on all supported platforms.
-
-## Run some of the tests
+## Running a subset of tests
 
 ```sh
-ctest --preset dev -R world              # by test name
+ctest --preset dev -R world              # filter by CTest name
 ./build/dev/pigpen_tests --list-tests
-./build/dev/pigpen_tests "[determinism]" # Catch2 tags
+./build/dev/pigpen_tests "[determinism]" # filter by Catch2 tag
 ./build/dev/pigpen_tests -s "eating consumes each item and applies its reward"
 ./build/dev/pigpen_reflection_tests --list-tests
 ```
 
-## Test with a real model
+## Smoke-testing with a real model
 
-The suite never connects to a real model. This is intentional. To test the
-full path manually, run a short episode and examine the exit code:
+The automated suite intentionally never talks to a real model. To test the full
+stack against a live server, run a short headless episode and check its exit
+code:
 
 ```sh
 ./build/dev/pig-pen-headless --model YOUR_MODEL --turns 2 --seed 42 --timeout-seconds 120
 echo $?
 ```
 
-Exit code `0` shows that the episode finished with at least one decoded
-world-tool call. Exit code `5` shows that the episode had no decoded world-tool
-calls. For example, this occurs when a turn has only schema-invalid calls. For
-the other exit codes, refer to [Run Pig Pen](running.md#exit-codes). To
-examine the events of the run, refer to [Logs](logs.md).
+Exit code `0` means the episode finished with at least one decoded world-tool
+call; exit code `5` means the model never made a valid world-tool call (see
+[Exit codes](running.md#exit-codes) and [Logs](logs.md)).
 
-NOTE: `pig-pen-headless` writes to `logs/` in the current working directory.
-If you do not want to add files to the project logs, go (`cd`) to a scratch
-directory before you start the CLI.
+> **Tip:** `pig-pen-headless` writes to `logs/` in your current working
+> directory. `cd` into a temporary directory (or pass `--log-dir`) if you don't
+> want scratch runs mixed into the project's `logs/`.
 
-`SCRY_BUILD_TESTING_SUPPORT` has the same value as `PIGPEN_BUILD_TESTS`. The
-build links the scripted server only into the reflection test binary.
-Production builds do not include it. The Python loopback tests are still
-necessary to test the CLI startup and the OS signals.
+`SCRY_BUILD_TESTING_SUPPORT` tracks `PIGPEN_BUILD_TESTS`, so Scry's scripted
+server only links into `pigpen_reflection_tests` and never ships in production
+binaries. The Python loopback tests remain alongside it to cover CLI startup
+and OS signals end to end.

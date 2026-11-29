@@ -1,26 +1,24 @@
 # Logs
 
-Each session in the CLI or the GUI writes one JSONL file:
+Every CLI or GUI session writes a JSONL log file:
 
 ```
 logs/<timestamp>-<model>-<seed>.jsonl
 ```
 
-An example is `logs/20260807-064512-538-acme_pig-model_Q4_K_M-42.jsonl`. The
-timestamp is in local time, with milliseconds. Pig Pen replaces characters that
-are not easy to use in file names with `_`. If a file with the same name
-exists, Pig Pen adds a suffix: `-1`, `-2`, and so on. Pig Pen never overwrites
-a log. To write to a directory other than `logs/`, use `--log-dir`.
+For example: `logs/20260807-064512-538-acme_pig-model_Q4_K_M-42.jsonl`.
+Timestamps are local time with milliseconds, and filename-unfriendly characters
+in the model name are replaced with `_`. If a filename already exists, Pig Pen
+appends `-1`, `-2`, etc.—it never overwrites an existing log. Pass `--log-dir`
+to write logs elsewhere.
 
-Each file has exactly one `header` line at the start and one `footer` line at
-the end. Between them, the file has `tool` and `turn` records in the sequence
-in which they occurred. Pig Pen writes object keys in sorted order. The
-examples below put the keys in groups to make them easier to read.
+Each file starts with one `header` line, ends with one `footer` line, and logs
+`tool` and `turn` records in between in the order they happen. Keys are written
+in sorted order on disk (the examples below group keys for readability).
 
 ## `header`
 
-Pig Pen writes the header when it creates the session, before it connects to
-the model.
+Written when the session is created, before connecting to the model.
 
 ```json
 {"type":"header","model":"acme/pig-model:Q4_K_M","base_url":"http://127.0.0.1:11434/v1",
@@ -33,28 +31,27 @@ the model.
    "known_item_values":true,"reward_feedback":true,"opaque_look":false}}
 ```
 
-| field | description |
+| Field | Description |
 |---|---|
-| `prompt_variant` | The value of `--prompt-variant`, or the name of the GUI preset. |
-| `prompt_file` | The `--prompts` file, as given on the command line. If the run used the built-in text, the value is `null`. |
-| `prompts` | All the prompt templates that the run used. This object is a valid prompt file. Refer to [Prompt files](prompts.md#get-the-prompts-of-a-log). |
-| `system_prompt` | The system prompt that Pig Pen rendered from `prompts` and sent to the model. |
-| `temperature` | The model sampling temperature. Pig Pen records it separately from the deterministic world `seed`. |
-| `top_p` | Optional nucleus sampling `top_p` from `--top-p` or the GUI (`null` when omitted). |
+| `prompt_variant` | Value of `--prompt-variant`, or the selected GUI preset name. |
+| `prompt_file` | Path passed to `--prompts`, or `null` when using built-in templates. |
+| `prompts` | Full set of prompt templates used for the run (a valid prompt file; see [Replaying prompts from a log](prompts.md#replaying-prompts-from-a-log)). |
+| `system_prompt` | Rendered system prompt sent to the model. |
+| `temperature` | Model sampling temperature (separate from the deterministic world `seed`). |
+| `top_p` | Optional nucleus sampling `top_p` (`null` when unset). |
 | `reasoning_mode` | `disabled` (`reasoning_effort: "none"`) or `provider_default` (omitted). |
-| `sampling_seed` | The provider sampling seed from `--sampling-seed` or the GUI. If Pig Pen did not send a sampling seed, the value is `null`. |
-| `max_output_tokens` | The token limit for each request. Pig Pen asks the provider to apply this limit. |
-| `max_world_tool_calls_per_turn` | The request limit that Scry enforces. Requests that are not valid also count. |
+| `sampling_seed` | Optional provider sampling seed (`null` when unset). |
+| `max_output_tokens` | Per-request output token limit requested from the provider. |
+| `max_world_tool_calls_per_turn` | Per-turn call budget enforced by Scry (invalid calls count too). |
 
-This line has all the data that is necessary to describe the run. But model
-sampling can give different results when you run it again, also with a
-sampling seed.
+The header captures everything needed to describe the run, though model
+sampling itself may still vary on replay even with a sampling seed.
 
 ## `tool`
 
-Pig Pen writes one line for each decoded world-tool call. Some calls do not get
-to the Pig Pen world layer, because Scry rejects them during admission, budget,
-protocol, or schema validation. These calls do not make a `tool` record.
+Written once per decoded world-tool call. Calls rejected by Scry during
+admission, budget checks, protocol parsing, or schema validation never reach
+the world layer and don't produce a `tool` record.
 
 ```json
 {"type":"tool","turn":1,"tick":2,"tool":"look",
@@ -64,20 +61,19 @@ protocol, or schema validation. These calls do not make a `tool` record.
  "before":{"x":5,"y":5},"after":{"x":5,"y":5},"action_executed":true,"result_dispatched":true,"score_after":0}
 ```
 
-| field | description |
+| Field | Description |
 |---|---|
-| `tick` | A counter that increases across the full episode. |
-| `turn` | The Pig Pen episode turn number. |
-| `before`, `after` | The position of the blob before and after the call. These values are the same for `look`, for `eat`, and for a `move` that a wall blocks. |
-| `action_executed` | Always `true` for these world records. Refused calls never go into the activity feed. |
-| `scry_turn_id`, `call_id`, `round`, `index` | Values from the Scry contextual handler. `round` starts at one. `index` starts at zero in the batch. |
-| `args`, `result` | Copies from the Scry dispatch observation, exactly as Scry posted them for the provider. For example, a log with `--opaque-look` also shows `"something"` here. |
-| `result_dispatched` | `false` for a world action whose result Scry could not post, because the turn failed during dispatch. Then `args` and `result` are `null`, but the typed transition and the score are still correct. |
+| `tick` | Monotonically increasing counter across the episode. |
+| `turn` | Pig Pen episode turn number. |
+| `before`, `after` | Blob coordinates before and after the call (identical for `look`, `eat`, and wall-blocked `move`). |
+| `action_executed` | Always `true` for world records (refused calls never enter the activity feed). |
+| `scry_turn_id`, `call_id`, `round`, `index` | Metadata from Scry's tool call context (`round` is 1-based; `index` is 0-based within a batch). |
+| `args`, `result` | Exact canonical JSON payloads observed by Scry as sent to/from the provider (e.g., `"something"` under `--opaque-look`). |
+| `result_dispatched` | `false` if a world action ran but the turn failed before Scry could post its result; `args` and `result` are `null`, while `before`, `after`, and `score_after` still reflect reality. |
 
 ## `turn`
 
-Pig Pen writes one line for each conversation turn. It flushes the line when
-the turn completes.
+Written and flushed once per conversation turn when it finishes.
 
 ```json
 {"type":"turn","turn":1,"status":"completed",
@@ -89,31 +85,29 @@ the turn completes.
    "round_limit_reached":false,"unexecuted_calls":0}}
 ```
 
-| field | description |
+| Field | Description |
 |---|---|
 | `status` | `completed`, `cancelled`, or `error`. |
-| `error` | Empty for a completed turn. For a provider failure, the Scry message, then the HTTP status, the sanitized provider error code, and the provider request ID when they are available. Example: `provider rejected the request (HTTP 404, openai:model_not_found)`. |
-| `tool_calls` | The number of reflected handler calls in this turn that Scry decoded successfully. |
-| `zero_tool_turn` | `true` for a turn with only narration, or with only calls that are not valid. Use it to find these turns easily in a query. |
-| `output_truncated` | `true` when the final assistant text reached `max_output_tokens` (`finish_reason: "length"`). Scry commits the turn and Pig Pen continues the episode rather than aborting. |
-| `input_tokens`, `output_tokens` | Token counts from the provider. |
-| `attempts` | The number of provider requests in the turn, including retries. If the turn fails, this is the number of the request that failed. It is 0 if no request was attempted, or `null` when Scry does not report the count. Scry (through v0.10.0) omits the count for cancelled turns, even if requests were sent. |
-| `latency_ms` | The duration of the turn. Pig Pen measures it locally. |
-| `scry_tools` | Statistics from the Scry completion. Refer to the table below. |
+| `error` | Empty on completed turns. On provider failures: Scry's message plus HTTP status, sanitized provider error code, and provider request ID when available (e.g. `provider rejected the request (HTTP 404, openai:model_not_found)`). |
+| `tool_calls` | Number of decoded world-tool calls executed in this turn. |
+| `zero_tool_turn` | `true` when the turn only produced narration or invalid tool calls. |
+| `output_truncated` | `true` when the final assistant text hit `max_output_tokens` (`finish_reason: "length"`). Scry commits the turn and the episode continues. |
+| `input_tokens`, `output_tokens` | Provider-reported token counts. |
+| `attempts` | Provider request attempts (including retries). On failure, the attempt number that failed; `0` if none were attempted; `null` when Scry doesn't report it (through Scry v0.10.0, cancelled turns omit this count). |
+| `latency_ms` | Locally measured turn duration. |
+| `scry_tools` | Tool stats from Scry's completion (see below), or `null` if the turn failed/cancelled without a completion. |
 
-The `scry_tools` value has these fields:
+Fields inside `scry_tools`:
 
-| field | description |
+| Field | Description |
 |---|---|
-| `calls` | All requests. This count includes unknown requests, undecodable requests, and refused requests. |
-| `rejected_calls` | Admission refusals and budget refusals. This count does not include decode errors. |
-| `rounds` | The number of dispatched rounds. |
-| `round_limit_reached`, `unexecuted_calls` | The requests that Scry dropped when the round limit completed the turn. These dropped calls are not in `calls`, and they are not in the activity feed. |
+| `calls` | Total tool requests, including unknown, undecodable, and refused calls. |
+| `rejected_calls` | Admission and budget refusals (excludes decode errors). |
+| `rounds` | Number of dispatched tool rounds. |
+| `round_limit_reached`, `unexecuted_calls` | Calls dropped when the round limit completed the turn (not counted in `calls` or the activity feed). |
 
-If Scry fails or cancels without a Completion, the full `scry_tools` value is
-`null`. In that case, `tool_calls` still records the world actions that Pig Pen
-observed before. A provider token limit on the final text response gives a
-committed Completion with `output_truncated: true` and lets the episode continue.
+When `scry_tools` is `null` (turn failed or cancelled without a completion),
+`tool_calls` still counts any world actions that already executed.
 
 ## `footer`
 
@@ -124,42 +118,37 @@ committed Completion with `output_truncated: true` and lets the episode continue
  "turns_used":2,"duration_ms":3186}
 ```
 
-`complete: true` shows that the episode got to a terminal state without outside
-interruption. The terminal states are `turn_budget`, `objective_complete`,
-`stopped`, `cancelled`, and `error`.
+`complete: true` means the episode reached a normal terminal state
+(`turn_budget`, `objective_complete`, `stopped`, `cancelled`, or `error`).
 
-Sometimes the episode does not get to a terminal state. For example, the
-process stops, the window closes, or the user resets the session during the
-episode. In these cases, the writer still writes a footer, but with
-`complete: false` and `finish_reason: "abandoned"`. A footer is final. The
-writer cannot record data after the footer, and it cannot write the footer two
-times.
+If the session is cut short mid-episode (process exit, window close, or GUI
+**Reset**), the writer still emits a footer with `"complete": false` and
+`"finish_reason": "abandoned"`. Footers are final—nothing is written after one,
+and a footer is never written twice.
 
-## Read a log
+## Reading logs with `jq`
 
-To see the header, the footer, and all decoded world-tool calls together, use
-this command:
+Inspect the header, footer, and all decoded world-tool calls together:
 
 ```sh
 jq -s '{header: first, footer: last, tools: [.[] | select(.type == "tool")]}' \
   logs/<run>.jsonl
 ```
 
-To see only the trace of the world-tool calls that ran, use this command:
+Print a compact trace of every world-tool call:
 
 ```sh
 jq -r 'select(.type=="tool")
   | "\(.tick) \(.tool) \(.args) -> \(.result | tostring[0:80])"' logs/<run>.jsonl
 ```
 
-To find the turns that have Scry budget refusals or admission refusals, use
-this command:
+Find turns with Scry budget or admission refusals:
 
 ```sh
 jq -c 'select(.type=="turn" and (.scry_tools.rejected_calls // 0) > 0)' logs/<run>.jsonl
 ```
 
-To compare the outcomes of many runs, use this command:
+Compare outcomes across multiple runs:
 
 ```sh
 for f in logs/*.jsonl; do
@@ -168,6 +157,6 @@ for f in logs/*.jsonl; do
 done
 ```
 
-The seed fully sets the world. If two runs have the same seed and turn budget,
-only the actions of the model are different. You can compare the `tool`
-records of the two runs directly, line by line.
+Because the seed completely determines the world layout, two runs with the same
+seed and turn budget differ only in what the model chose to do—you can diff
+their `tool` records directly.

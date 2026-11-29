@@ -1,9 +1,9 @@
 # Architecture
 
-Pig Pen is a C++23 application. It has four layers and two thin entry points.
-Only `src/agent` uses C++26 reflection, and it is the only layer that
-communicates with Scry. With these layers, you can test all code except the
-final transport integration without a window or a model server.
+Pig Pen is a C++23 application organized into four layers and two thin entry
+points. Only `src/agent` uses C++26 reflection, and it is the only layer that
+depends on Scry. That separation lets almost everything be tested without a
+window or a model server.
 
 ```
 src/app/main.cpp              src/app/headless_main.cpp
@@ -20,204 +20,176 @@ src/app/main.cpp              src/app/headless_main.cpp
                                   └── world::World          the simulation
 ```
 
-## `src/world`: the simulation
+## `src/world` — the simulation
 
-`World` is a value type. It contains the seed, the blob position, the score, a
-flat item array, an observed bitset, and the eaten count for each item. It does
-not use JSON, networks, or callbacks. Actions return typed results
-(`MoveResult`, `LookResult`, `EatResult`) with enumerated failures, not
-strings. `dump()` gives a canonical serialization for the determinism tests.
-For more data, refer to [World and tools](world.md).
+`World` is a plain value type holding the seed, blob position, score, flat item
+array, observed bitset, and per-item eaten counts. It has no JSON, networking,
+or callback dependencies. Actions return typed results (`MoveResult`,
+`LookResult`, `EatResult`) with enum failure reasons instead of strings, and
+`dump()` produces a canonical string for determinism tests. See
+[World and tools](world.md).
 
-## `src/core`: the runtime without reflection
+## `src/core` — reflection-free runtime
 
-This layer is plain C++23 in the namespace `pigpen::core`. The build makes it
-as `pigpen_core`. Code in this layer cannot include a Scry header.
+Plain C++23 in namespace `pigpen::core` (target `pigpen_core`). It never links
+Scry, so including `<scry/...>` here won't compile.
 
-| unit | responsibility |
+| Unit | Responsibility |
 |---|---|
-| `config.hpp` | `Config`: the endpoint, model, seed, budgets, the three model-visibility flags, and the prompt templates. Both front ends use it. |
-| `prompt_templates.hpp` | `PromptTemplates`: every piece of text that Pig Pen sends to the model. The defaults are the built-in prompts. |
-| `prompt_render.cpp` | The `{name}` template syntax (`{{` and `}}` are literal braces). One scanner does both `check_template` and `render_template`, so they cannot disagree. |
-| `prompt.cpp` | `validate_prompts` checks each template against the placeholders that it can use. Renders the system prompt from `Config`, and the instructions for each turn from the feedback and the optional human guidance. Human guidance is appended as written, and is never expanded. |
-| `tool_responses.hpp` | Flat response aggregates, with the world outcome fields. Scry reflects over them in `src/agent`. |
-| `world_tools.cpp` | Typed world actions and scenario visibility. It takes world values. It contains no JSON, reflection, budgets, or schema code. |
-| `events.hpp` | `ToolActivity` and its append-only feed. Each item has typed application semantics, and the exact canonical argument text and result text from Scry. |
-| `turn_transport.hpp` | `ITurnTransport`, the interface for an implementation that sends one turn and gets callbacks. |
-| `episode_runner.cpp` | The state machine (`idle → playing ⇄ paused → finished`), the turn budget, cooperative cancellation, the transcript, and observers for turn completion and episode completion. |
+| `config.hpp` | `Config`: endpoint, model, seed, budgets, visibility flags, and prompt templates shared by both front ends. |
+| `prompt_templates.hpp` | `PromptTemplates`: every piece of text sent to the model, with built-in defaults. |
+| `prompt_render.cpp` | `{name}` template syntax (`{{` / `}}` escape literals). One scanner drives both `check_template` and `render_template` so they can't drift. |
+| `prompt.cpp` | `validate_prompts`, system prompt rendering from `Config`, and per-turn prompt assembly (human guidance is appended verbatim and never template-expanded). |
+| `tool_responses.hpp` | Flat response structs with world outcome fields, reflected over in `src/agent`. |
+| `world_tools.cpp` | Typed world actions and scenario visibility rules. No JSON, reflection, budgets, or schema code. |
+| `events.hpp` | `ToolActivity` and its append-only feed, pairing typed semantics with the exact canonical argument/result JSON observed by Scry. |
+| `turn_transport.hpp` | `ITurnTransport` interface for sending a single turn and delivering callbacks. |
+| `episode_runner.cpp` | Episode state machine (`idle → playing ⇄ paused → finished`), turn budget, cooperative cancellation, transcript, and turn/episode observers. |
 
-## `src/agent`: the Scry integration
+## `src/agent` — Scry integration
 
-This layer is C++26 with reflection, in the namespace `pigpen::agent`. The
-build makes it as `pigpen_agent`. Put code here only when reflection replaces
-hand-written shape code. Keep the public headers of this layer
-C++23-parseable, so that the front ends can include them.
+C++26 with `-freflection` in namespace `pigpen::agent` (target `pigpen_agent`).
+Code belongs here only when reflection replaces hand-written schema or
+serialization boilerplate. Public headers stay C++23-parseable so front ends
+and tests can include them cleanly.
 
-| unit | responsibility |
+| Unit | Responsibility |
 |---|---|
-| `tool_contract.hpp` | The annotated `DirectionArguments`, the `skip_null` wire response envelopes (which omit disengaged optionals and include `calls_remaining_this_turn`), and the checks that all argument and response types are reflectable. This file and `core/tool_responses.hpp` together are the contract with the model. |
-| `world_tool_binding.cpp` | The Scry toolbox (`move`, `look`, `eat`) over `core::WorldTools`, the admission policy for world actions, and the correlation of typed transitions with Scry dispatch observations. |
-| `scry_transport.cpp` | The real `ITurnTransport`, over `scry::Harness` and `scry::Conversation`. |
-| `metrics_writer.cpp` | The JSONL header, tool, turn, and footer records as reflected records. The writer always writes a footer, also after an abnormal shutdown. |
-| `prompt_file.cpp` | Reads a prompt file into `core::PromptTemplates` with the Scrydantic decoder, then validates it. Absent keys keep their defaults, and unknown keys are errors. Every error starts with the file path. `encode_prompts` writes canonical JSON. |
-| `session.cpp` | Puts all of the above units into one owned object. `SessionLabels` (the prompt variant and the prompt file) goes to the log header. |
+| `tool_contract.hpp` | Annotated `DirectionArguments`, `skip_null` wire response envelopes (omitting unset optionals and adding `calls_remaining_this_turn`), and static checks that all tool types are reflectable. Together with `core/tool_responses.hpp`, this is the model contract. |
+| `world_tool_binding.cpp` | Scry toolbox (`move`, `look`, `eat`) wrapping `core::WorldTools`, admission policy, and correlation of typed world transitions with Scry dispatch observations. |
+| `scry_transport.cpp` | Concrete `ITurnTransport` backed by `scry::Harness` and `scry::Conversation`. |
+| `metrics_writer.cpp` | Reflected JSONL records (`header`, `tool`, `turn`, `footer`). Always emits a footer, even on early teardown. |
+| `prompt_file.cpp` | Decodes JSON prompt files into `core::PromptTemplates` via Scrydantic and validates them. Missing keys keep defaults; unknown keys fail with file-prefixed errors. `encode_prompts` writes canonical JSON. |
+| `session.cpp` | Owns all of the above as one unit. `SessionLabels` carries `prompt_variant` and `prompt_file` into the log header. |
 
-Two seams make this layer testable:
+Two seams keep this layer easy to test:
 
-- With `ITurnTransport`, a scripted transport in
-  `tests/episode_runner_tests.cpp` can operate `EpisodeRunner`. The tests use
-  this seam to cover the full turn loop without a model. This includes a stop
-  that cancels an active turn.
-- `WorldTools` takes world values and returns the plain response types. The
-  tests use this seam to examine world behavior, fixed response shapes, and
-  scenario visibility without reflection, JSON, or a registry.
+- `ITurnTransport` lets `tests/episode_runner_tests.cpp` drive `EpisodeRunner`
+  with a scripted transport, covering the entire turn loop (including mid-turn
+  cancellation) without a model.
+- `WorldTools` operates purely on world values and plain response structs, so
+  world behavior, response shapes, and visibility flags are tested without
+  reflection, JSON, or a tool registry.
 
-The public `scry::testing::ScriptedServer` tests the real bindings, the
-transport, the tool budgets, and the transactional history. It is a scripted
-HTTP server on loopback, so these tests also run libcurl and the Scry stream
-decoders.
+For full transport integration, `scry::testing::ScriptedServer` spins up a
+loopback HTTP server so `tests/scry_transport_tests.cpp` exercises real
+libcurl, Scry stream decoding, tool budgets, and transactional history.
 
-### Reflection is the tool boundary
+### Reflection as the tool boundary
 
-`WorldToolBinding` is a Scry toolbox. Its `move`, `look`, and `eat` member
-functions have `scrydantic::tool` annotations. Before Pig Pen creates the
-harness, `Session` adds a `std::shared_ptr` to the binding to a standalone
-`scry::ToolRegistry`. The registry shares the ownership of the binding.
-Scry, through its Scrydantic codec, then does these steps for each tool:
+`WorldToolBinding` is a Scry toolbox whose `move`, `look`, and `eat` methods
+carry `scrydantic::tool` annotations. Before creating the harness, `Session`
+registers a `std::shared_ptr` to the binding with a standalone
+`scry::ToolRegistry` (sharing ownership). From that single declaration, Scry
+and Scrydantic:
 
-- It gives the tool the name of its function.
-- At compile time, it makes a closed JSON Schema from the parameters
-  (`DirectionArguments`, or no parameters for `eat`).
-- It strictly decodes the arguments.
-- It calls the member function on the pump thread.
-- It encodes the response.
+- derive each tool's name from the function name,
+- generate closed JSON Schemas at compile time (`DirectionArguments`, or empty
+  arguments for `eat`),
+- strictly decode incoming arguments (mapping scoped enum identifiers directly),
+- invoke the handler on the pump thread, and
+- encode the response struct back to JSON.
 
-The identifiers of the scoped enums supply the JSON strings from the same C++
-declaration.
+Each handler accepts a `scry::ToolCallContext` first, records the typed world
+transition plus Scry's turn ID, call ID, round, and batch index, and then
+matches it with the subsequent `on_tool_call` observation for the exact
+canonical argument and result JSON posted to the provider. Because dispatch and
+observation are serial, one pending transition slot is enough—Pig Pen never
+re-encodes payloads for logging.
 
-Each member function takes a `scry::ToolCallContext` as its first parameter.
-It keeps the typed world transition, and the Scry turn ID, call ID, round, and
-batch index. The subsequent `on_tool_call` observation supplies the exact
-canonical arguments and result that Scry posted for the provider. Dispatch and
-observation are serial, so one pending transition is sufficient. Pig Pen does
-not encode the payloads a second time for the log.
+If Scry aborts a turn before posting a tool result, no observation arrives, so
+Pig Pen flushes the pending transition at turn completion (or session teardown)
+with `result_dispatched: false` and `null` JSON payloads. World mutations stay
+visible in the log even if Scry rolls back conversation history.
 
-If Scry aborts the full turn before it posts a result, it does not send an
-observation. Pig Pen still records the pending world transition at turn
-completion (or at session destruction). This record has
-`result_dispatched: false` and `null` JSON payloads. World side effects stay
-visible also when Scry rolls back the history.
+Scry enforces the 4-request per-turn limit before dispatch (invalid and unknown
+tool calls count too), so refused and undecodable calls never become world
+activity. Once the objective completes or logging fails, the admission hook
+blocks any further world mutations; a log failure ends the episode once the
+active turn finishes so already-executed calls can commit.
 
-Scry enforces the four-request limit before dispatch. Requests that are not
-valid and requests for unknown tools also use the budget. Refused requests and
-undecodable requests never become world activity. After objective completion
-or a log failure, the admission hook stops all other world changes. A log
-failure ends the episode after the active turn ends. If the turn is
-successful, the results of the executed calls can commit.
+With `ToolRoundLimitPolicy::complete`, hitting `max_tool_rounds` commits the
+completed rounds and preserves their history. `TurnOutcome` reports native
+completion stats plus any unexecuted calls, which `EpisodeRunner` logs and
+surfaces in the next turn's prompt. Pig Pen tracks executed world actions
+separately since Scry's counts include invalid and refused requests (and are
+unavailable when a turn fails or cancels without a completion).
 
-Pig Pen uses the Scry round-limit policy that completes the turn. When a turn
-gets to the round limit, Scry keeps the transcript of the executed calls.
-`TurnOutcome` contains the native completion counts and the number of calls
-that did not run. `EpisodeRunner` sends these values to the metrics writer. In
-the prompt of the next turn, it also tells the model about the calls that did
-not run.
+### `Session` as the reset unit
 
-Pig Pen keeps separate counts of world actions, because the Scry counts include
-requests that are not valid and refused requests. If Scry fails or cancels
-without a Completion, the native statistics are not available.
+`Session` owns the world, conversation, Scry harness and tools, runner, and
+metrics writer together. There is no partial reset: restarting destroys the
+`Session` and builds a fresh one (which is exactly what the GUI **Reset**
+button does, and why editing controls shows `"Pending settings apply on Reset"`
+instead of mutating an active run).
 
-### `Session` is the reset unit
+`Session` keeps `World` at a stable address that outlives the harness, while
+sharing ownership of the tool bindings with the registry. On destruction, it
+flushes any pending world activity while the runner and logger are still alive,
+then cancels and disconnects the transport.
 
-A `Session` owns the world, the conversation, the Scry harness with its
-registered tools, the runner, and the metrics writer. A partial reset is not
-possible. To start again, destroy the session and create a new one. The GUI
-**Reset** button does exactly this. For this reason, changes to the connection
-and the scenario do not change an active episode. The GUI shows "Pending
-settings apply on Reset" instead.
+Callers inspect the runner through a `const` view and control it via `Session`.
+Scry validates provider settings before Pig Pen opens a log file, and Pig Pen
+enforces upper bounds on turn budget, tool rounds, and max output tokens.
 
-The session keeps the world at a stable address. It exists longer than the
-harness that adopts the registry. The session and the registry share the
-bindings. During destruction, the
-session first flushes pending world activity while the runner and the log are
-still available. Then it cancels and disconnects the transport.
+### Front-end pumping
 
-Clients examine the runner through a const view, and control it through
-`Session`. Scry validates the provider configuration before Pig Pen opens a
-log. Pig Pen adds its upper limits for the episode budget, tool rounds, and max
-output tokens.
+`Session::pump()` gives the Scry harness up to 2 ms and 32 callbacks per call,
+then ticks the runner. Both front ends drive it from their main loop:
 
-### The front ends pump the session
+- The GUI calls `pump()` once per frame.
+- The CLI calls `pump()` in a loop, sleeping 1 ms when idle.
 
-`Session::pump()` gives the Scry harness a time budget of 2 ms and a maximum of
-32 callbacks. Then it ticks the runner. Both front ends call `pump()` from
-their own loop:
+Scry owns its background I/O worker, while all application callbacks and tools
+run exclusively on the pump thread—neither front end blocks waiting for HTTP.
+Cancellation is cooperative for the same reason: `stop()` requests transport
+cancellation, and the episode only finishes once the terminal callback arrives
+so the JSONL footer is always written before exit.
 
-- The GUI calls it one time for each frame.
-- The CLI calls it in a tight loop. When there is no work, the loop sleeps for
-  1 ms.
+## `src/ui` — Dear ImGui layer
 
-Scry owns its I/O worker. Application callbacks and tools run only on the pump
-thread. Neither front end blocks to wait for a result.
+`AppUi` owns the `std::shared_ptr<Session>`, control state, and panel drawing.
+`WorldAnimationState` turns bursts of tool activity into a timed visual queue
+so actions play back sequentially instead of teleporting. Because it takes
+timestamps as a parameter with no ImGui or wall-clock dependency,
+`tests/world_animation_tests.cpp` tests it headless. `pigpen_ui` compiles
+`WorldAnimationState` and `gui_options` once and links into both the GUI and
+the test binary.
 
-For the same reason, cancellation is cooperative. `stop()` asks the transport
-to cancel. The episode does not finish until the terminal callback arrives.
-This makes sure that Pig Pen writes the footer before it exits.
+## `src/app` — entry points
 
-## `src/ui`: the ImGui layer
-
-`AppUi` owns the `shared_ptr<Session>`, the control widgets, and the code that
-draws the panels. `WorldAnimationState` controls the animation. One turn can
-make a burst of tool calls at the same time. `WorldAnimationState` changes the
-activity feed into a queue of timed steps, and shows these steps one at a
-time. It takes the current time as a parameter, so it has no dependency on
-ImGui or on the wall clock.
-
-Because of this, `tests/world_animation_tests.cpp` can test the animation
-without a window. `pigpen_ui` compiles `WorldAnimationState` one time. The GUI
-and the test binary both link `pigpen_ui`.
-
-## `src/app`: the entry points
-
-`main.cpp` contains only the SDL3, OpenGL, and ImGui setup and the frame loop.
-`headless_main.cpp` contains these items:
-
-- the parser for the arguments
-- the `SIGINT` and `SIGTERM` handler (the handler only writes a
-  `volatile sig_atomic_t`)
-- the incremental output of the transcript and the activity feed
-- the exit-code policy in [Run Pig Pen](running.md#exit-codes)
+- `main.cpp`: SDL3, OpenGL, and ImGui setup plus the frame loop—nothing
+  application-specific.
+- `headless_main.cpp`: CLI argument parsing, `SIGINT`/`SIGTERM` handling
+  (setting only a `volatile sig_atomic_t`), incremental stdout printing, and
+  the exit-code policy in [Running Pig Pen](running.md#exit-codes).
 
 ## Build layout
 
-`CMakeLists.txt` describes the Pig Pen targets. `cmake/dependencies.cmake` pins
-and fetches the runtime dependencies. `cmake/testing.cmake` adds Catch2 and the
-test suite. The library layout is the same as the Scry layout, which divides a
-C++23 kernel without reflection from the C++26 code around it.
+`CMakeLists.txt` defines the Pig Pen targets, `cmake/dependencies.cmake` pins
+and fetches runtime dependencies, and `cmake/testing.cmake` wires up Catch2 and
+CTest. Like Scry, the build splits a C++23 core from a small C++26 reflection
+boundary:
 
-| library | standard | sources |
+| Target | Standard | Sources |
 |---|---|---|
 | `pigpen_world` | C++23 | `src/world` |
 | `pigpen_core` | C++23 | `src/core` |
 | `pigpen_agent` | C++26 + `-freflection` | `src/agent` |
-| `pigpen_ui` (GUI or tests) | C++23 | `gui_options.cpp` and `world_animation.cpp`. It links only `pigpen_core`. |
+| `pigpen_ui` | C++23 | `gui_options.cpp`, `world_animation.cpp` (links only `pigpen_core`) |
 
-`pigpen_core` never links `scry::scry`. Because of this, a `<scry/...>` include
-in `pigpen_core` does not compile, directly or through `tool_contract.hpp`. The
-linkage enforces the boundary, not a convention.
+Because `pigpen_core` never links `scry::scry`, the C++23/reflection boundary
+is enforced by the build rather than convention. `pigpen_agent` links Scry and
+enables C++26 privately so neither leaks to dependents; only `pigpen_agent` and
+`pigpen_reflection_tests` compile with `-freflection`, and public agent headers
+(`session.hpp`, `metrics_writer.hpp`, `prompt_file.hpp`) stay C++23-parseable.
 
-`pigpen_agent` links Scry privately and requests C++26 privately. Because of
-this, the C++26 standard and `-freflection` do not go to the targets that link
-`pigpen_agent`. Both entry points, `pigpen_ui`, and `pigpen_tests` compile as
-C++23. Only `pigpen_agent` and `pigpen_reflection_tests` compile with
-reflection. For this reason, the public agent headers (`session.hpp`,
-`metrics_writer.hpp`, `prompt_file.hpp`) stay C++23-parseable.
+Keep `pigpen_agent` limited to code where reflection replaces hand-written
+schema/codec boilerplate (tool contract and toolbox, transport, reflected JSONL
+records, and prompt-file decoding). Using Scry's codec for logging means the
+runtime needs no extra JSON library—`nlohmann/json` is a test-only dependency
+used to independently verify logs and tool manifests.
 
-Put code in `pigpen_agent` only when reflection replaces hand-written shape
-code there. Examples are the tool contract and toolbox, the transport, the
-reflected JSONL records, and the prompt file decoder. The metrics writer encodes those records with the Scry
-codec, so the runtime has no other JSON library. nlohmann/json is a dependency
-only for the tests. The tests use it to parse logs and manifests independently.
-
-The `pigpen_target()` helper applies C++23 and the warning flags only to the
-Pig Pen targets. The fetched dependencies are `SYSTEM`. For more data, refer to
-[Build Pig Pen](building.md).
+The `pigpen_target()` helper applies C++23 and strict warning flags only to
+Pig Pen targets; fetched dependencies are marked `SYSTEM`. See
+[Building Pig Pen](building.md) for presets and options.

@@ -1,29 +1,29 @@
 # Prompt files
 
-All the text that Pig Pen sends to the model comes from templates: the system
-prompt, the automatic turn instruction, and the recovery notices. The
-built-in templates are the defaults of `core::PromptTemplates`
-(`src/core/prompt_templates.hpp`). A prompt file is a JSON file that replaces
-some or all of them. The tool definitions are not templates. Scry derives them
-from the reflected tool contract, and a prompt file does not change them.
+Every piece of text Pig Pen sends to the model—the system prompt, automatic
+turn instructions, and recovery notices—comes from templates defined in
+`core::PromptTemplates` (`src/core/prompt_templates.hpp`). A prompt file is a
+JSON file that overrides any subset of those templates. Tool schemas are
+derived from the reflected C++ tool contract by Scry, so prompt files don't
+change them.
 
-To use a prompt file, give it to the CLI:
+Pass a prompt file to the CLI with `--prompts`:
 
 ```sh
 ./build/dev/pig-pen-headless --model YOUR_MODEL --prompts prompts/terse.json
 ```
 
-In the GUI, type the path in the **Prompt file** field of the **Controls**
-panel, or start the GUI with the same `--prompts FILE` option. The
-collapsible **System prompt** section shows the rendered system prompt of the
-current session. Refer to [GUI](running.md#gui).
+In the GUI, enter the path in **Controls → Prompt file** (or pass
+`--prompts FILE` on startup). Expand **System prompt** in **Controls** to
+inspect the rendered prompt for the current session (see
+[GUI](running.md#gui)).
 
-## The format
+## Format
 
-A prompt file is one JSON object. Each key is the name of a template, and each
-value is a string. A key that is not in the file keeps its built-in text, so a
-file can change only one template. `prompts/terse.json` is an example that
-changes only `description` and `turn_instructions`:
+A prompt file is a single JSON object mapping template names to strings. Any
+omitted key falls back to its built-in default, so you only need to include the
+templates you want to change. For example, `prompts/terse.json` only overrides
+`description` and `turn_instructions`:
 
 ```json
 {
@@ -32,119 +32,114 @@ changes only `description` and `turn_instructions`:
 }
 ```
 
-`prompts/default.json` contains all the built-in templates. A test makes sure
-that it is the same as the compiled defaults. Copy it to start a new variant.
+`prompts/default.json` holds every built-in template (a unit test keeps it in
+sync with the compiled defaults). Copy it as a starting point for new variants.
 
-These are errors, and Pig Pen does not start the episode:
+Pig Pen refuses to start an episode if a prompt file has:
 
-- a key that is not a template name (so a typo is not ignored)
-- a value that is not a string
-- a file that is not valid JSON, or that Pig Pen cannot read
-- a placeholder that the template cannot use, or a brace that is not escaped
+- an unknown key (so typos fail loudly instead of being ignored),
+- a non-string value,
+- invalid JSON or an unreadable file path, or
+- an invalid placeholder or unescaped brace.
 
-Each line of the error starts with the file path, and names the field. For
-example:
+Error messages prefix every line with the file path and field name:
 
 ```
 option error: my.json: $ contains unknown member "turn_instruction"
 option error: my.json: prompts.limits: unknown placeholder {turn}; allowed: spawn_x, spawn_y, turn_budget, max_tool_rounds, max_tool_calls
 ```
 
-The CLI stops with exit code 2 for a prompt-file error. `Session::create` does
-the same validation, so templates that code builds are also checked.
+Prompt-file errors exit the CLI with code `2`. `Session::create` runs the same
+validation on programmatically constructed templates too.
 
 ## Templates and placeholders
 
-`{name}` inserts a value. `{{` and `}}` are literal braces. Every other `{` or
-`}` is an error. Positional `{}` is not allowed.
+`{name}` substitutes a value; `{{` and `}}` render as literal `{` and `}`. Any
+other bare brace or empty `{}` is rejected.
 
-| template | used for |
+| Template | Purpose |
 |---|---|
-| `description` | Free text for the author. Pig Pen never sends it to the model. |
-| `system` | Assembles the sections below into the system prompt. |
-| `embodiment`, `coordinates`, `world_tools`, `limits` | System prompt sections. |
-| `known_values` / `hidden_values` | The item values section. `--hidden-values` selects `hidden_values`. |
-| `transparent_look` / `opaque_look` | The look section. `--opaque-look` selects `opaque_look`. |
-| `reward_feedback` / `withheld_feedback` | The feedback section. `--no-reward-feedback` selects `withheld_feedback`. |
-| `turn_instructions` | The automatic instruction of each turn. |
-| `zero_tool_correction` | Added after a turn without a decoded world-tool call. |
-| `round_limit_notice` | Added after a turn whose round limit dropped calls. |
-| `guidance_header` | Comes before the human guidance. |
+| `description` | Author notes; never sent to the model. |
+| `system` | Combines the sections below into the final system prompt. |
+| `embodiment`, `coordinates`, `world_tools`, `limits` | Core system prompt sections. |
+| `known_values` / `hidden_values` | Item values section (`--hidden-values` selects `hidden_values`). |
+| `transparent_look` / `opaque_look` | Look behavior section (`--opaque-look` selects `opaque_look`). |
+| `reward_feedback` / `withheld_feedback` | Eat feedback section (`--no-reward-feedback` selects `withheld_feedback`). |
+| `turn_instructions` | Automatic prompt sent on every turn. |
+| `zero_tool_correction` | Appended after a turn with zero decoded world-tool calls. |
+| `round_limit_notice` | Appended after a turn where the round limit dropped calls. |
+| `guidance_header` | Heading inserted before human guidance. |
 
-These placeholders are available in every template except `description` and
-`guidance_header`:
+Available in every template except `description` and `guidance_header`:
 
-| name | value |
+| Placeholder | Value |
 |---|---|
-| `spawn_x`, `spawn_y` | the start position of the blob |
-| `turn_budget` | the turn budget (`--turns`) |
-| `max_tool_rounds` | the tool rounds for each turn (`--max-tool-rounds`) |
-| `max_tool_calls` | the world-tool request limit for each turn (4) |
+| `spawn_x`, `spawn_y` | Blob starting coordinates. |
+| `turn_budget` | Episode turn budget (`--turns`). |
+| `max_tool_rounds` | Tool rounds per turn (`--max-tool-rounds`). |
+| `max_tool_calls` | World-tool call limit per turn (`4`). |
 
-Some templates have more placeholders:
+Additional template-specific placeholders:
 
-| template | more placeholders |
+| Template | Extra placeholders |
 |---|---|
-| `system` | `embodiment`, `coordinates`, `world_tools`, `item_values`, `look`, `feedback`, `limits`: each section, already rendered |
+| `system` | `embodiment`, `coordinates`, `world_tools`, `item_values`, `look`, `feedback`, `limits` (already rendered) |
 | `turn_instructions`, `zero_tool_correction` | `turn`, `turns_remaining` (`turn_budget - turn`) |
 | `round_limit_notice` | `turn`, `turns_remaining`, `unexecuted_tool_calls` |
-| `description`, `guidance_header` | none. A placeholder in them is an error. |
+| `description`, `guidance_header` | None (any placeholder is an error). |
 
 ## Assembly
 
-Pig Pen renders each system prompt section with its placeholders first. Then
-the `system` template inserts the finished sections. Pig Pen does not scan the
-section text again, so `{{` in a section becomes `{` in the system prompt and
-stays `{`. The default `system` is:
+Each system prompt section is rendered with its placeholders first, and then
+inserted into `system` in one pass—section output isn't re-scanned, so `{{`
+inside a section becomes a literal `{`. The default `system` template is:
 
 ```
 {embodiment}\n{coordinates}\n{world_tools}\n{item_values}\n{look}\n{feedback}\n{limits}\n
 ```
 
-A custom `system` can put the sections in a different order, or leave some
-out.
+A custom `system` template can reorder or omit sections freely.
 
-Pig Pen assembles each turn prompt in this fixed order:
+Each turn message is assembled in a fixed order:
 
 1. `turn_instructions`
-2. `zero_tool_correction`, if the previous turn had no decoded world-tool call
-3. `round_limit_notice`, if the round limit dropped calls in the previous turn
-4. `guidance_header` and the human guidance, if there is guidance
+2. `zero_tool_correction` (if the previous turn had zero decoded world-tool calls)
+3. `round_limit_notice` (if the previous turn's round limit dropped calls)
+4. `guidance_header` + the human guidance text (if guidance was queued)
 
-Pig Pen never expands human guidance as a template. If you type `{turn}` as
-guidance, the model gets `{turn}`.
+Human guidance is never template-expanded: typing `{turn}` delivers `{turn}`
+verbatim.
 
-## Iterate on a prompt
+## Iterating on a prompt
 
-Pig Pen reads the prompt file each time it creates a session. To try a change,
-do these steps:
+Pig Pen reloads the prompt file every time it creates a session:
 
-1. Copy `prompts/default.json` to a new file, and edit it.
-2. Start a run with `--prompts` and the new file.
-3. Read `user_message` in the `turn` records of the log, and `system_prompt`
-   in the header. Edit the file again, and start a new run.
+1. Copy `prompts/default.json` to a new file and edit it.
+2. Run with `--prompts your-file.json`.
+3. Inspect `system_prompt` in the log header and `user_message` in each `turn`
+   record, then tweak and re-run.
 
-In the GUI, a new run is one push of **Reset**. Reset reads the file again, so
-the next episode uses the edited text. If the edited file does not load, the
-current session stays, and the **Controls** panel shows the error.
+In the GUI, just edit the file and click **Reset**. If the edited file fails to
+parse or validate, the current session stays intact and **Controls** displays
+the error.
 
-## Get the prompts of a log
+## Replaying prompts from a log
 
-The log header records `prompt_file`, `prompts` (all the templates that the
-run used), and `system_prompt` (the rendered text). The `prompts` object is a
-valid prompt file. To run the same prompts again, use these commands:
+The log header saves `prompt_file`, `prompts` (the full set of templates used),
+and `system_prompt` (the rendered result). The `prompts` object is itself a
+valid prompt file, so you can extract and replay it directly:
 
 ```sh
 jq 'select(.type == "header") | .prompts' logs/<run>.jsonl > replay.json
 ./build/dev/pig-pen-headless --model YOUR_MODEL --prompts replay.json
 ```
 
-For the header format, refer to [Logs](logs.md#header).
+See [Logs](logs.md#header) for the full header schema.
 
 ## Scenario flags
 
-The three scenario flags select sections, but the author writes the text of
-each section. Pig Pen does not check what the text says. If you write the
-reward table into `hidden_values`, the `--hidden-values` experiment is not
-valid. The world, the score, and the log still record the true values. It is
-your job to keep each section true to the flag that selects it.
+Scenario flags only choose *which* template section gets selected—Pig Pen
+doesn't inspect your wording. If you paste the reward table into
+`hidden_values`, the model will see it even with `--hidden-values` enabled
+(while the simulation and log still track the real values). Keep each section
+consistent with the flag that selects it.

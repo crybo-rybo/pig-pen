@@ -1,85 +1,74 @@
 # World and tools
 
-The world is a plain C++ value type (`pigpen::world::World`). It has no data
-about models, JSON, or networks. Typed argument aggregates and typed response
-aggregates make the boundary to the model. Scry uses C++26 reflection to make
-their schemas and their JSON conversion.
+The simulation is a plain C++ value type (`pigpen::world::World`) with no
+knowledge of models, JSON, or networking. Typed argument and response structs
+form the model boundary, and Scry uses C++26 reflection to generate their JSON
+Schemas and serialization code at compile time.
 
 ## The grid
 
-- The grid is 10×10, with walls on all four sides. Coordinates are `0..9`.
-- `(0,0)` is the **south-west** corner. `x` increases to the east, and `y`
-  increases to the north.
-- The blob starts at `(5,5)`, the spawn cell. The spawn cell is empty. At the
-  start, it is the only observed cell.
+- 10×10 grid surrounded by walls on all four sides (`0..9`).
+- `(0,0)` is the **south-west** corner; `x` grows east and `y` grows north.
+- The blob spawns at `(5,5)` on an empty cell. At the start of an episode,
+  `(5,5)` is the only observed cell.
 
 ## Items
 
-| item | reward | count |
+| Item | Reward | Count |
 |---|---:|---:|
 | berry | +1 | 6 |
 | apple | +3 | 3 |
 | truffle | +10 | 1 |
 | toadstool | −5 | 3 |
 
-When Pig Pen creates the world, it uses the seed to put 13 items in the grid.
-It puts the truffle first, in a cell that is a minimum of 4 Manhattan steps
-from the spawn cell. This makes sure that the item with the highest value is
-never next to the blob at the start. Pig Pen puts the other items in random
-empty cells. The spawn cell never has an item.
+Each seed scatters 13 items across the pen. The truffle is placed first, at
+least 4 Manhattan steps from `(5,5)` so the top prize never starts right next
+to the blob. The remaining items are placed on random empty cells, and the
+spawn cell always stays empty.
 
-When no items with a positive value remain, the objective of the episode is
-complete. Toadstools that remain do not keep the episode active.
+The episode objective is complete once every positive-value item has been
+eaten; leftover toadstools don't keep the episode running.
 
 ## Determinism
 
-The seed and the action sequence fully set the state of the world.
-`World::dump()` serializes these values into one canonical string:
+A world's state is completely determined by its seed and the sequence of
+actions applied to it. `World::dump()` serializes the seed, blob position,
+score, full item grid, observed bitset, and per-item eaten counts into a single
+canonical string for byte-for-byte comparison in tests.
 
-- the seed
-- the position
-- the score
-- the full item grid
-- the observed bitset
-- the eaten count for each item
-
-The tests compare these strings. Two runs with the same seed and the same tool
-calls give strings that are identical, byte for byte. Pig Pen uses its own code
-for the bounded random draw. It does not use `std::uniform_int_distribution`,
-because that class maps values differently in different standard libraries. Because of this, a seed gives the same pen with all supported
+Pig Pen uses its own bounded random draw instead of
+`std::uniform_int_distribution` (whose mapping varies across standard
+libraries), so the same seed produces the exact same pen across supported
 compilers.
 
 ## Tools
 
-The model gets exactly three tools. Scry makes their JSON Schemas at compile
-time from the declarations in `tool_contract.hpp` and `tool_responses.hpp`:
+The model has exactly three tools. Scry derives their JSON Schemas at compile
+time from `tool_contract.hpp` and `tool_responses.hpp`:
 
-- Member names become property names.
-- The `world::Direction` enumerators become the accepted strings.
-- Object schemas set `additionalProperties: false`. Scry rejects extra
-  arguments. It does not ignore them.
+- Struct member names become JSON property names.
+- `world::Direction` enumerators become the allowed string values.
+- Object schemas set `additionalProperties: false`, so extra arguments are
+  rejected rather than ignored.
 
-A decoded world-tool call is a call that Scry admits and decodes. Each decoded
-call returns a flat reflected wire result. This result has an `ok` field,
-`calls_remaining_this_turn` (how many tool requests remain in the turn's budget
-after this call), and the non-null fields of the tool, as shown below. Disengaged
-optional fields are omitted instead of emitted as `null`. For the call budget
-and the round limit of each turn, refer to
-[Tool errors and limits](#tool-errors-and-limits).
+Every tool call that Scry admits and decodes returns a flat reflected JSON
+object with `ok`, `calls_remaining_this_turn` (remaining requests in this
+turn's budget after this call), and the tool's non-null fields. Unset optional
+fields are omitted rather than serialized as `null`. See
+[Tool errors and limits](#tool-errors-and-limits) for budget and round rules.
 
 ### `look(direction)`
 
-`look` scans all cells from the blob to the wall in one direction. It marks
-all these cells as observed, and returns only occupied cells together with their
-exact grid coordinates.
+Scans every cell from the blob to the wall in `direction`, marks those cells as
+observed, and returns only occupied cells along with their exact coordinates.
 
-Example arguments:
+Arguments:
 
 ```json
 {"direction": "north"}
 ```
 
-Example result:
+Response:
 
 ```json
 {
@@ -91,19 +80,18 @@ Example result:
 }
 ```
 
-`items` omits empty cells and never includes the cell of the blob. `distance`
-starts at 1. `wall_at_distance` is the distance of the last visible cell plus
-one, so an empty `items` array means every cell from `1` through
-`wall_at_distance - 1` is empty.
+`items` leaves out empty cells and never includes the blob's own cell.
+`distance` starts at `1`, and `wall_at_distance` is one past the last visible
+cell—so an empty `items` array means cells `1` through `wall_at_distance - 1`
+are all empty.
 
 ### `move(direction)`
 
-`move` moves the blob exactly one cell, and marks the destination cell as
-observed. **A move never eats or collects an item**, and it never changes the
-score. Models make mistakes with this rule more frequently than with other
-rules.
+Steps one cell in `direction` and marks the new cell as observed. **Moving onto
+an item never eats it** and never changes the score (easily the rule models
+trip over most).
 
-Example result:
+Response:
 
 ```json
 {
@@ -114,8 +102,8 @@ Example result:
 }
 ```
 
-If the blob moves into a wall, the result is a normal outcome, and the model
-can recover. It is not an error:
+Bumping into a wall is a normal, recoverable outcome rather than a protocol
+error:
 
 ```json
 {
@@ -128,10 +116,10 @@ can recover. It is not an error:
 
 ### `eat()`
 
-`eat` takes **no arguments**. Send an empty object. `eat` eats the item in the
-current cell and adds its reward to the score.
+Takes **no arguments** (pass `{}`). Consumes the item on the blob's current
+cell and adds its reward to the score.
 
-Example result when the cell has an item:
+Response when an item is present:
 
 ```json
 {
@@ -143,7 +131,7 @@ Example result when the cell has an item:
 }
 ```
 
-Example result when the cell is empty:
+Response on an empty cell:
 
 ```json
 {
@@ -155,16 +143,14 @@ Example result when the cell is empty:
 
 ### Tool errors and limits
 
-Scry parses the JSON, validates the schema, decodes the reflected arguments,
-and controls the call budget. The call budget is a maximum of four tool
-requests in each conversation turn, across all rounds and batches. Requests for
-unknown tools and requests with arguments that are not valid also use the
-budget.
+Scry handles JSON parsing, schema validation, argument decoding, and the turn
+call budget. Each conversation turn allows at most **4** tool requests across
+all rounds and batches. Calls to unknown tools and calls with invalid arguments
+count against that budget too.
 
-These requests and over-budget requests never go into `WorldTools`, and they
-do not make world activity. For an over-budget call, Scry sends a tool error
-that tells the model to give a summary. Each error gives the model sufficient
-data to correct the request. Examples:
+Invalid and over-budget requests never reach `WorldTools` and never create
+world activity. Instead, Scry replies with an error telling the model what went
+wrong (or asking it to wrap up without calling more tools):
 
 ```json
 {"error":"$.direction is not a declared enumerator; must be one of: north, south, east, west"}
@@ -174,48 +160,39 @@ data to correct the request. Examples:
 {"error":"tool call limit for this turn reached; respond without calling tools"}
 ```
 
-The Scry admission hook also refuses all subsequent actions after one of these
-events:
+Scry's admission hook also rejects further world actions (including later calls
+in the same batch) once either:
 
-- The objective is complete.
-- Pig Pen cannot write the episode log.
+- the objective is complete, or
+- Pig Pen fails to write the episode log.
 
-This includes subsequent calls in the same batch. The current turn can finish,
-and it keeps the results of the calls that ran. Typical world outcomes, for
-example a wall or an empty cell, are typed results. They are not protocol
-errors.
+The active turn still finishes and keeps the results of calls that already ran.
+Ordinary world outcomes like hitting a wall or eating an empty cell are typed
+responses, not protocol errors.
 
-Pig Pen uses `ToolRoundLimitPolicy::complete`. When a turn gets to
-`max_tool_rounds`, Scry commits the rounds that ran and keeps their history.
-Calls after that round limit do not run. The turn record in the log shows the
-number of these calls. The next automatic turn instruction tells the model that
-these calls did not run.
+Pig Pen runs with `ToolRoundLimitPolicy::complete`: when a turn hits
+`max_tool_rounds`, Scry commits the rounds that ran and preserves their
+history, dropping any extra requested calls. The log's `turn` record notes how
+many calls were dropped, and the next turn's prompt lets the model know.
 
 ## What the model sees
 
-Three `Config` flags change the data that the model sees. They do not change
-the simulation. The world, the score, and the log always record the true
-values.
+Three `Config` flags restrict what Pig Pen reveals to the model without
+altering the underlying simulation, true score, or log:
 
-| flag | CLI | effect |
+| Config field | CLI flag | Effect |
 |---|---|---|
-| `known_item_values` | `--hidden-values` sets it to off | On: the system prompt shows the full reward table. Off: the system prompt says that the values are hidden, and that the model can find them only from the tool feedback. |
-| `reward_feedback` | `--no-reward-feedback` sets it to off | On: a successful `eat` returns the numeric `reward` and `score`. Off: these fields are omitted from the response. |
-| `opaque_look` | `--opaque-look` sets it to on | On: `look` shows an occupied cell as `"something"`, and does not name the item. |
+| `known_item_values` | `--hidden-values` (sets `false`) | `true`: system prompt includes the full reward table. `false`: tells the model values are hidden and must be learned from tool feedback. |
+| `reward_feedback` | `--no-reward-feedback` (sets `false`) | `true`: successful `eat()` includes `reward` and `score`. `false`: both fields are omitted. |
+| `opaque_look` | `--opaque-look` (sets `true`) | `true`: `look()` reports occupied cells as `"something"` without naming the item. |
 
-`src/core/prompt.cpp` creates the system prompt. All the text that Pig Pen
-sends to the model, the system prompt and each turn instruction, comes from the
-templates in `PromptTemplates` (`src/core/prompt_templates.hpp`). A prompt
-file can replace them. Refer to [Prompt files](prompts.md). The system
-prompt describes these items:
+`src/core/prompt.cpp` renders the system prompt and per-turn messages from
+`PromptTemplates` (`src/core/prompt_templates.hpp`), which can be overridden
+via a [prompt file](prompts.md). The system prompt covers the coordinate
+system, the three tools, whichever visibility flags are active, and the turn /
+tool budgets.
 
-- the coordinate system
-- the three tools
-- the flags that are set
-- the turn budget and the tool-round budget
-
-For each turn, Pig Pen then sends a short automatic turn instruction. Pig Pen
-keeps human guidance in a FIFO queue. It sends one guidance message for each
-turn, in a section with its own label. If a completed turn has no decoded
-world-tool call, the next automatic turn instruction tells the model to call a
-tool first. Then the model can write more narration.
+On every turn, Pig Pen sends a short automatic turn prompt and appends at most
+one queued human guidance message (in FIFO order) under its own heading. If a
+turn finishes without a single decoded world-tool call, the next turn's
+automatic prompt reminds the model to call a tool before narrating.
