@@ -120,25 +120,32 @@ ends immediately with finish reason `error` and exit code `4`.
 ./build/dev/pig-pen --model YOUR_MODEL
 ```
 
-Passing `--model NAME` fills in **Model (required)** and starts the episode
-right away. `--base-url URL` and `--prompts FILE` pre-fill their fields in the
-same way. All three accept `--option=value`.
+Passing `--model NAME` fills in **Model** and starts the episode right away.
+`--base-url URL` and `--prompts FILE` pre-fill their fields in **Settings** in
+the same way. All three accept `--option=value`.
 
-Without `--model`, the GUI opens idle until you enter a model name and press
-**Play** or **Reset**. Panels are dockable and save their layout to `imgui.ini`
-in the working directory.
+Without `--model`, the GUI opens idle until you enter a model name in the top
+bar (or **Settings**) and press **Play** or **Reset**. Panels are dockable and
+save their layout to `imgui.ini` in the working directory.
 
-- **World**: The 10×10 pen with `(0,0)` at the south-west corner. Unseen cells
-  have a dark fog-of-war tint; observed cells have a teal outline. Colored
-  glyphs mark items and the teal dot is the blob. Bursts of tool calls animate
-  one step at a time instead of teleporting. Hover any cell to inspect its
-  coordinates, item, and observed status.
-- **Transcript**: Automatic turn instructions, human guidance, decoded
-  world-tool calls, and streamed model narration, each color-coded. Scrolls
-  automatically by default and flags turns with zero decoded world-tool calls.
-- **Event Log**: Searchable table of every decoded world-tool call (tick, turn,
-  tool, arguments, result).
-- **Controls**:
+- **Top bar**: Always-visible **Model** input, **Play / Pause / Stop / Reset**,
+  **Seed** + **Reroll**, live **Score**, **Turn** counter, and episode state
+  badge (`IDLE`, `PLAYING` / `THINKING`, `PAUSED`, `CLEARED`, `FINISHED`, or
+  `ERROR`).
+- **World**: The 10×10 pen with `0`–`9` axis labels and `(0,0)` at the
+  south-west corner. Unseen cells have a dark fog-of-war tint; observed cells
+  have a teal highlight. An item legend sits right below the grid alongside the
+  blob's position, what it is standing on, and the last action. Bursts of tool
+  calls animate one step at a time instead of teleporting. Hover any cell to
+  inspect its coordinates, item, and observed status.
+- **Transcript**: Turn-by-turn readable tool pills (e.g.
+  `look north -> berry (6,9)`) and streamed model narration, with full raw JSON
+  payloads available on hover. Scrolls automatically by default, optionally
+  shows automatic turn prompts, and flags turns with zero decoded world-tool
+  calls.
+- **Event Log**: Searchable monospace table of every decoded world-tool call
+  (tick, turn, tool, raw arguments, raw result).
+- **Settings**:
   - *Connection*: Base URL and model name.
   - *Scenario*: Preset dropdown (**Default**, **Hidden values**, **No reward
     feedback**, **Opaque look**, **Blind learning**) plus individual checkboxes
@@ -146,27 +153,22 @@ in the working directory.
     is saved to the log as `prompt_variant`. **Prompt file** loads a JSON
     template file (empty = built-in) and reloads it on every **Reset**, showing
     inline errors without discarding the current session if loading fails.
-  - *Session parameters*: World seed (with **Reroll + Reset**), turn budget,
+  - *Session & Sampling*: World seed (with **Reroll + Reset**), turn budget,
     tool rounds per turn, max output tokens, temperature, optional `top_p`,
-    **Disable reasoning** toggle, optional sampling seed, and animation speed.
-    Use the checkboxes next to `top_p` and sampling seed to include them in
-    requests. All session settings apply on **Reset**; animation speed applies
-    immediately.
-  - *Episode*: **Play / Pause / Stop / Reset**, current state, log path, and
-    any error message.
-  - *System prompt*: Collapsible view of the rendered system prompt for the
-    active session.
-- **Guidance**: FIFO queue of hints delivered to the model one per turn. Rows
-  show `Pending for turn N` or `Sent on turn N`, and you can remove pending
-  items individually or clear them all (even while paused).
-- **Stats**: Live score, turns used vs. budget, last turn latency, finish
-  reason, per-item eat counts, per-tool call counts, and transport/animation
-  queue depths.
+    **Disable reasoning** toggle, and optional sampling seed. Use the
+    checkboxes next to `top_p` and sampling seed to include them in requests.
+    All session settings apply on **Reset**.
+  - *Playback*: Animation speed slider (applies immediately).
+  - *Active Session & System prompt*: Metrics log path and a collapsible view
+    of the rendered system prompt for the active session.
+- **Stats**: Live score, turn progress bar, last turn latency, finish reason,
+  per-item eat counts, per-tool call counts, eat success/failure totals, and a
+  **Diagnostics** section for callback/transport/animation queue depths.
 
-Editing connection or scenario controls never mutates a running episode—the
-panel shows `"Pending settings apply on Reset"` until you hit **Reset**, which
-tears down the session and spins up a fresh world, conversation, tool registry,
-and log.
+Editing connection or scenario settings never mutates a running episode—a
+banner appears (`"Settings changed — press Reset to apply."`) until you hit
+**Reset**, which tears down the session and spins up a fresh world,
+conversation, tool registry, and log.
 
 ## How an episode ends
 

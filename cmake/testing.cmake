@@ -37,6 +37,7 @@ add_executable(
     tests/prompt_render_tests.cpp
     tests/prompt_tests.cpp
     tests/session_tests.cpp
+    tests/tool_format_tests.cpp
     tests/world_animation_tests.cpp
     tests/world_tests.cpp
     tests/world_tools_tests.cpp

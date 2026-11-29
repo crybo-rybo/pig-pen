@@ -45,6 +45,7 @@ CTest runs two groups of tests.
 | `tests/prompt_file_tests.cpp` | `prompts/default.json` matching compiled defaults, `prompts/terse.json` partial overrides, encode/decode round trips, and file/field diagnostics on unknown keys, non-string values, bad JSON, invalid placeholders, and missing files. |
 | `tests/metrics_writer_tests.cpp` | Header/tool/turn/footer reconciliation, header prompt fields, abandoned footer on early destruction, and footer finality. |
 | `tests/session_tests.cpp` | Config validation and atomic ownership of the seeded world and registered tool harness. |
+| `tests/tool_format_tests.cpp` | Human-readable formatting of decoded `look`, `move`, and `eat` tool activities for the GUI transcript and footer. |
 | `tests/world_animation_tests.cpp` | Turning the typed activity feed into an ordered visual timeline using caller-supplied timestamps. |
 | `tests/gui_options_tests.cpp` | GUI CLI option parsing (`--model`, `--base-url`, `--prompts`, both value syntaxes, and invalid inputs). |
 

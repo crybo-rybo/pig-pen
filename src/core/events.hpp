@@ -6,6 +6,7 @@
 /// everywhere.
 #pragma once
 
+#include "core/tool_responses.hpp"
 #include "world/world.hpp"
 
 #include <cstddef>
@@ -74,6 +75,11 @@ struct ToolActivity {
   world::Position after{};
   std::optional<world::Direction> direction{};
   std::optional<world::ItemType> eaten{};
+  /// Item present on the destination cell after a successful move, if any.
+  std::optional<world::ItemType> landed_item{};
+  /// Items reported along the scanned ray by a look call (uses "something" in
+  /// opaque-look episodes, matching what the model saw).
+  std::vector<LookToolItem> looked_items{};
   /// Truthful cumulative world score, even when reward feedback is hidden.
   int score_after{};
 

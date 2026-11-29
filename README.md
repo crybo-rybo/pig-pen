@@ -7,7 +7,7 @@ The blob can't see the screen. All it gets are three tools: `look`, `move`, and
 sit back, watch it stumble around the pen, and see whether it hunts down the
 truffle or happily snacks on a poisonous toadstool.
 
-![The Pig Pen GUI during an episode, with the blob looking north.](docs/images/pig-pen-gui.png)
+![The Pig Pen GUI during an episode, with the blob looking west.](docs/images/pig-pen-gui.png)
 
 ## How the game works
 
@@ -29,8 +29,7 @@ truffle or happily snacks on a poisonous toadstool.
 You can run Pig Pen in two ways:
 
 - **`pig-pen`**: desktop GUI where you watch the blob explore in real time, read
-  its narration, inspect tool calls, tweak settings, and nudge it with optional
-  guidance messages.
+  its narration, inspect tool calls, and tweak settings.
 - **`pig-pen-headless`**: CLI runner for quick terminal runs and scripts.
 
 ## Let an LLM play
@@ -83,13 +82,13 @@ cmake --build --preset dev
 ```
 
 If you launch `pig-pen` without `--model`, the window opens idle and waits for
-you to type a model name in **Controls** and hit **Play**.
+you to type a model name in the top bar (or **Settings**) and hit **Play**.
 
 ## Make it harder
 
 Want to see how a model handles less information? Flip on any combination of
-these flags (or pick a preset like **Blind learning** in the GUI's **Controls**
-panel):
+these flags (or pick a preset like **Blind learning** in the GUI's **Settings**
+tab):
 
 | Flag | What it hides |
 |---|---|

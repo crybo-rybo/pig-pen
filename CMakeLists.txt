@@ -78,7 +78,12 @@ target_compile_features(pigpen_agent PRIVATE cxx_std_26)
 
 # ImGui-free UI logic shared by the GUI and the tests.
 if(PIGPEN_BUILD_GUI OR PIGPEN_BUILD_TESTS)
-  add_library(pigpen_ui STATIC src/ui/gui_options.cpp src/ui/world_animation.cpp)
+  add_library(
+    pigpen_ui STATIC
+      src/ui/gui_options.cpp
+      src/ui/tool_format.cpp
+      src/ui/world_animation.cpp
+  )
   target_link_libraries(pigpen_ui PUBLIC pigpen_core)
   pigpen_target(pigpen_ui)
 endif()
@@ -113,7 +118,37 @@ if(PIGPEN_BUILD_GUI)
     PUBLIC $<$<PLATFORM_ID:Darwin>:GL_SILENCE_DEPRECATION>
   )
 
-  add_executable(pig-pen src/app/main.cpp src/ui/app_ui.cpp)
+  set(PIGPEN_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
+  set(PIGPEN_EMBEDDED_FONTS_HEADER "${PIGPEN_GENERATED_DIR}/ui/embedded_fonts.hpp")
+  set(PIGPEN_EMBEDDED_FONTS_SOURCE "${PIGPEN_GENERATED_DIR}/ui/embedded_fonts.cpp")
+  set(PIGPEN_UI_FONT_TTF "${imgui_SOURCE_DIR}/misc/fonts/Roboto-Medium.ttf")
+  set(PIGPEN_MONO_FONT_TTF "${imgui_SOURCE_DIR}/misc/fonts/Cousine-Regular.ttf")
+
+  add_custom_command(
+    OUTPUT "${PIGPEN_EMBEDDED_FONTS_HEADER}" "${PIGPEN_EMBEDDED_FONTS_SOURCE}"
+    COMMAND
+      "${CMAKE_COMMAND}"
+      "-DUI_FONT_PATH=${PIGPEN_UI_FONT_TTF}"
+      "-DMONO_FONT_PATH=${PIGPEN_MONO_FONT_TTF}"
+      "-DOUT_HEADER=${PIGPEN_EMBEDDED_FONTS_HEADER}"
+      "-DOUT_SOURCE=${PIGPEN_EMBEDDED_FONTS_SOURCE}"
+      -P "${PROJECT_SOURCE_DIR}/cmake/embed_font.cmake"
+    DEPENDS
+      "${PROJECT_SOURCE_DIR}/cmake/embed_font.cmake"
+      "${PIGPEN_UI_FONT_TTF}"
+      "${PIGPEN_MONO_FONT_TTF}"
+    COMMENT "Embedding UI TrueType fonts"
+    VERBATIM
+  )
+
+  add_executable(
+    pig-pen
+      src/app/main.cpp
+      src/ui/app_ui.cpp
+      "${PIGPEN_EMBEDDED_FONTS_SOURCE}"
+      "${PIGPEN_EMBEDDED_FONTS_HEADER}"
+  )
+  target_include_directories(pig-pen PRIVATE "${PIGPEN_GENERATED_DIR}")
   target_link_libraries(pig-pen PRIVATE pigpen_imgui pigpen_ui pigpen_agent)
   pigpen_target(pig-pen)
 endif()

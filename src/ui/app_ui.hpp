@@ -14,14 +14,15 @@
 
 namespace pigpen::ui {
 
-/// @brief The GUI application: session, control state, dockable panels. The
-/// GUI entry point only constructs it and calls pump() and draw() each frame.
+/// @brief The GUI application: session, top bar, and dockable workspace panels.
+/// The GUI entry point only constructs it and calls pump() and draw() each
+/// frame.
 ///
 /// A Session is the reset unit, so connection and scenario edits never touch
 /// a live episode; they take effect when Reset rebuilds the session wholesale.
 class AppUi final {
 public:
-  /// @brief Seeds the controls from @p initial_config and the Prompt file
+  /// @brief Seeds the settings from @p initial_config and the Prompt file
   /// field from @p initial_prompt_file; a non-empty model identifier creates
   /// and auto-starts a session immediately.
   explicit AppUi(const core::Config &initial_config,
@@ -32,25 +33,29 @@ public:
   /// @param now_seconds Monotonic time supplied by the frame loop.
   void pump(double now_seconds);
 
-  /// @brief Emits every panel for the current ImGui frame.
+  /// @brief Emits the top bar and every panel for the current ImGui frame.
   void draw();
 
 private:
-  /// @brief The Config the controls describe; Session::create validates it.
+  /// @brief The Config the settings widgets describe; Session::create validates
+  /// it.
   [[nodiscard]] core::Config config_from_controls() const;
-  /// @brief Replaces the session with one built from the controls — the only
+  /// @brief True when settings differ from the active session's config.
+  [[nodiscard]] bool has_pending_settings() const;
+  /// @brief Replaces the session with one built from the settings — the only
   /// way settings changes are applied. A non-empty prompt file is read again
   /// each time. Failures leave the old session and surface in visible_error_.
   void recreate_session(bool auto_play);
-  void queue_guidance();
+  void reroll_and_reset();
   void build_default_dock_layout(std::uint32_t dockspace_id);
 
+  void draw_top_bar();
+  void draw_status_banner();
   void draw_world_panel();
   void draw_transcript_panel();
   void draw_event_log_panel();
-  void draw_controls_panel();
+  void draw_settings_panel();
   void draw_stats_panel();
-  void draw_guidance_panel();
 
   std::shared_ptr<agent::Session> session_{};
   WorldAnimationState animation_{};
@@ -75,13 +80,13 @@ private:
   std::string session_prompt_file_{};
 
   std::string event_filter_{};
-  std::string guidance_{};
   bool transcript_auto_scroll_{true};
+  bool transcript_show_prompts_{false};
   float animation_speed_{1.0F};
 
-  std::string status_message_{};
   std::string visible_error_{};
   bool dock_layout_checked_{false};
+  bool focus_default_tab_{false};
 };
 
 } // namespace pigpen::ui

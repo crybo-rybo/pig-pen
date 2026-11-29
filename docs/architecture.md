@@ -120,8 +120,8 @@ unavailable when a turn fails or cancels without a completion).
 `Session` owns the world, conversation, Scry harness and tools, runner, and
 metrics writer together. There is no partial reset: restarting destroys the
 `Session` and builds a fresh one (which is exactly what the GUI **Reset**
-button does, and why editing controls shows `"Pending settings apply on Reset"`
-instead of mutating an active run).
+button does, and why editing settings shows a pending-reset banner instead of
+mutating an active run).
 
 `Session` keeps `World` at a stable address that outlives the harness, while
 sharing ownership of the tool bindings with the registry. On destruction, it
@@ -148,13 +148,14 @@ so the JSONL footer is always written before exit.
 
 ## `src/ui` — Dear ImGui layer
 
-`AppUi` owns the `std::shared_ptr<Session>`, control state, and panel drawing.
-`WorldAnimationState` turns bursts of tool activity into a timed visual queue
-so actions play back sequentially instead of teleporting. Because it takes
-timestamps as a parameter with no ImGui or wall-clock dependency,
-`tests/world_animation_tests.cpp` tests it headless. `pigpen_ui` compiles
-`WorldAnimationState` and `gui_options` once and links into both the GUI and
-the test binary.
+`AppUi` owns the `std::shared_ptr<Session>`, top bar, settings state, and panel
+drawing. `WorldAnimationState` turns bursts of tool activity into a timed visual
+queue so actions play back sequentially instead of teleporting, and
+`tool_format` formats typed tool activities into concise Transcript summaries.
+Because neither depends on ImGui or wall clocks, `tests/world_animation_tests.cpp`
+and `tests/tool_format_tests.cpp` test them headless. `pigpen_ui` compiles
+`WorldAnimationState`, `tool_format`, and `gui_options` once and links into both
+the GUI and the test binary.
 
 ## `src/app` — entry points
 
@@ -176,7 +177,7 @@ boundary:
 | `pigpen_world` | C++23 | `src/world` |
 | `pigpen_core` | C++23 | `src/core` |
 | `pigpen_agent` | C++26 + `-freflection` | `src/agent` |
-| `pigpen_ui` | C++23 | `gui_options.cpp`, `world_animation.cpp` (links only `pigpen_core`) |
+| `pigpen_ui` | C++23 | `gui_options.cpp`, `tool_format.cpp`, `world_animation.cpp` (links only `pigpen_core`) |
 
 Because `pigpen_core` never links `scry::scry`, the C++23/reflection boundary
 is enforced by the build rather than convention. `pigpen_agent` links Scry and

@@ -21,11 +21,12 @@ WorldToolBinding::move(const scry::ToolCallContext &context,
   const auto remaining = consume_turn_request(context.turn_id.value);
   const auto before = world_.position();
   auto response = tools_.move(arguments.direction);
-  stage(context, core::ToolKind::move,
-        response.reason ? core::ToolOutcome::blocked_by_wall
-                        : core::ToolOutcome::succeeded,
-        before)
-      .direction = arguments.direction;
+  auto &staged = stage(context, core::ToolKind::move,
+                       response.reason ? core::ToolOutcome::blocked_by_wall
+                                       : core::ToolOutcome::succeeded,
+                       before);
+  staged.direction = arguments.direction;
+  staged.landed_item = response.item_here;
   return to_wire(std::move(response), remaining);
 }
 
@@ -35,8 +36,10 @@ WorldToolBinding::look(const scry::ToolCallContext &context,
   const auto remaining = consume_turn_request(context.turn_id.value);
   const auto before = world_.position();
   auto response = tools_.look(arguments.direction);
-  stage(context, core::ToolKind::look, core::ToolOutcome::succeeded, before)
-      .direction = arguments.direction;
+  auto &staged = stage(context, core::ToolKind::look,
+                       core::ToolOutcome::succeeded, before);
+  staged.direction = arguments.direction;
+  staged.looked_items = response.items;
   return to_wire(std::move(response), remaining);
 }
 
