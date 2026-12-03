@@ -38,6 +38,10 @@ public:
   /// the head of its (empty) feed, and snaps the blob to @p position.
   void reset(world::Position position) noexcept;
 
+  /// @brief Adopts a fresh seeded world so visual items and fog-of-war advance
+  /// in lockstep with each completed animation step.
+  void reset(const world::World &initial);
+
   /// @brief Sets the playback speed multiplier, clamped to a sane range.
   void set_speed(float speed) noexcept;
 
@@ -57,6 +61,11 @@ public:
   [[nodiscard]] std::size_t queued_action_count() const noexcept {
     return pending_.size() + (active_ ? 1U : 0U);
   }
+  /// @brief Seeded visual world synchronized with completed animation steps.
+  [[nodiscard]] const std::optional<world::World> &
+  visual_world() const noexcept {
+    return visual_world_;
+  }
 
 private:
   struct Step {
@@ -66,6 +75,9 @@ private:
     std::optional<world::Direction> direction{};
   };
 
+  void apply_visual_step(const Step &step);
+
+  std::optional<world::World> visual_world_{};
   std::deque<Step> pending_{};
   std::optional<Step> active_{};
   std::size_t activity_cursor_{};

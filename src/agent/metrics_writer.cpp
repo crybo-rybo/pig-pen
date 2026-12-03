@@ -61,6 +61,7 @@ timestamp(const std::chrono::system_clock::time_point now) {
   return result.str();
 }
 
+#if !defined(PIGPEN_SLIM_LOGS) || !PIGPEN_SLIM_LOGS
 /// @brief ISO-8601 local timestamp recorded in the header line.
 [[nodiscard]] std::string
 iso_timestamp(const std::chrono::system_clock::time_point now) {
@@ -70,6 +71,7 @@ iso_timestamp(const std::chrono::system_clock::time_point now) {
   result << std::put_time(&value, "%Y-%m-%dT%H:%M:%S%z");
   return result.str();
 }
+#endif
 
 // One reflected aggregate per JSONL record. Scry's codec writes keys in
 // lexical order, enums by enumerator name, and each record's tag as "type".
@@ -93,6 +95,51 @@ struct ScenarioRecord {
 };
 
 // clang-format off: clang-format would glue the class annotations to `struct`.
+#if defined(PIGPEN_SLIM_LOGS) && PIGPEN_SLIM_LOGS
+struct [[= scrydantic::tag{"header"}]] HeaderRecord {
+  std::string_view model{};
+  std::uint64_t seed{};
+  std::string_view prompt_variant{};
+  std::string_view system_prompt{};
+  ScenarioRecord scenario{};
+};
+
+struct [[= scrydantic::tag{"tool"}]] ToolRecord {
+  std::size_t turn{};
+  std::uint64_t tick{};
+  std::string_view call_id{};
+  std::uint32_t round{};
+  std::uint32_t index{};
+  core::ToolKind tool{};
+  /// Scry's canonical payloads, spliced verbatim after validation.
+  scrydantic::Json args{};
+  scrydantic::Json result{};
+  world::Position before{};
+  world::Position after{};
+  int score_after{};
+};
+
+struct [[= scrydantic::tag{"turn"}]] TurnLogRecord {
+  std::uint32_t turn{};
+  core::TurnStatus status{};
+  std::string_view user_message{};
+  std::string_view assistant_text{};
+  std::string_view error{};
+  std::size_t tool_calls{};
+  std::optional<core::TurnToolStats> scry_tools{};
+  bool zero_tool_turn{};
+};
+
+struct [[= scrydantic::tag{"footer"}]] FooterRecord {
+  bool complete{};
+  std::string_view finish_reason{};
+  std::string_view error{};
+  int final_score{};
+  MetricsWriter::ItemCounts items_eaten{};
+  MetricsWriter::ToolCounts tool_call_counts{};
+  std::uint32_t turns_used{};
+};
+#else
 struct [[= scrydantic::tag{"header"}]] HeaderRecord {
   std::string_view model{};
   std::string_view base_url{};
@@ -155,6 +202,7 @@ struct [[= scrydantic::tag{"footer"}]] FooterRecord {
   std::uint32_t turns_used{};
   std::int64_t duration_ms{};
 };
+#endif
 // clang-format on
 
 using LogRecord =
@@ -236,8 +284,31 @@ MetricsWriter::create(const std::filesystem::path &log_directory,
 
   auto writer = std::unique_ptr<MetricsWriter>{new MetricsWriter{
       std::move(path), std::move(stream), std::chrono::steady_clock::now()}};
-  const auto started_at = iso_timestamp(wall_started);
   const auto system_prompt = core::build_system_prompt(config);
+  const ScenarioRecord scenario{
+      .grid = {.width = world::World::width, .height = world::World::height},
+      .spawn = world::World::spawn,
+      .items = {.berry = world::World::default_berry_count,
+                .apple = world::World::default_apple_count,
+                .truffle = world::World::default_truffle_count,
+                .toadstool = world::World::default_toadstool_count},
+      .turn_budget = config.turn_budget,
+      .max_tool_rounds = config.max_tool_rounds,
+      .max_world_tool_calls_per_turn = core::max_world_tool_calls_per_turn,
+      .known_item_values = config.known_item_values,
+      .reward_feedback = config.reward_feedback,
+      .opaque_look = config.opaque_look,
+  };
+#if defined(PIGPEN_SLIM_LOGS) && PIGPEN_SLIM_LOGS
+  const HeaderRecord header{
+      .model = config.model,
+      .seed = config.seed,
+      .prompt_variant = labels.prompt_variant,
+      .system_prompt = system_prompt,
+      .scenario = scenario,
+  };
+#else
+  const auto started_at = iso_timestamp(wall_started);
   const HeaderRecord header{
       .model = config.model,
       .base_url = config.base_url,
@@ -253,24 +324,9 @@ MetricsWriter::create(const std::filesystem::path &log_directory,
           [](const std::filesystem::path &file) { return file.string(); }),
       .prompts = config.prompts,
       .system_prompt = system_prompt,
-      .scenario =
-          {
-              .grid = {.width = world::World::width,
-                       .height = world::World::height},
-              .spawn = world::World::spawn,
-              .items = {.berry = world::World::default_berry_count,
-                        .apple = world::World::default_apple_count,
-                        .truffle = world::World::default_truffle_count,
-                        .toadstool = world::World::default_toadstool_count},
-              .turn_budget = config.turn_budget,
-              .max_tool_rounds = config.max_tool_rounds,
-              .max_world_tool_calls_per_turn =
-                  core::max_world_tool_calls_per_turn,
-              .known_item_values = config.known_item_values,
-              .reward_feedback = config.reward_feedback,
-              .opaque_look = config.opaque_look,
-          },
+      .scenario = scenario,
   };
+#endif
   if (auto status = write_line(writer->stream_, writer->path_, header);
       !status) {
     return std::unexpected(std::move(status.error()));
@@ -297,6 +353,21 @@ MetricsWriter::record_tool(const core::ToolActivity &activity) {
     return std::unexpected("cannot record a tool after the metrics footer");
   }
   auto written = write_line(stream_, path_,
+#if defined(PIGPEN_SLIM_LOGS) && PIGPEN_SLIM_LOGS
+                            ToolRecord{
+                                .turn = activity.turn,
+                                .tick = activity.tick,
+                                .call_id = activity.call_id,
+                                .round = activity.round,
+                                .index = activity.index,
+                                .tool = activity.kind,
+                                .args = {activity.arguments_json},
+                                .result = {activity.result_json},
+                                .before = activity.before,
+                                .after = activity.after,
+                                .score_after = activity.score_after,
+                            }
+#else
                             ToolRecord{
                                 .turn = activity.turn,
                                 .tick = activity.tick,
@@ -312,7 +383,9 @@ MetricsWriter::record_tool(const core::ToolActivity &activity) {
                                 .action_executed = true,
                                 .result_dispatched = activity.result_dispatched,
                                 .score_after = activity.score_after,
-                            });
+                            }
+#endif
+  );
   if (!written) {
     return written;
   }
@@ -332,6 +405,19 @@ MetricsWriter::record_turn(const core::TurnRecord &record) {
   turns_recorded_ = record.turn;
   return write_line(
       stream_, path_,
+#if defined(PIGPEN_SLIM_LOGS) && PIGPEN_SLIM_LOGS
+      TurnLogRecord{
+          .turn = record.turn,
+          .status = record.status,
+          .user_message = record.user_message,
+          .assistant_text = record.assistant_text,
+          .error = record.error,
+          .tool_calls = record.tool_calls,
+          .scry_tools = record.tool_stats,
+          .zero_tool_turn = record.status == core::TurnStatus::completed &&
+                            record.tool_calls == 0U,
+      }
+#else
       TurnLogRecord{
           .turn = record.turn,
           .status = record.status,
@@ -347,7 +433,9 @@ MetricsWriter::record_turn(const core::TurnRecord &record) {
                             record.tool_calls == 0U,
           .output_truncated = record.output_truncated,
           .latency_ms = record.latency.count(),
-      });
+      }
+#endif
+  );
 }
 
 std::expected<void, std::string>
@@ -363,6 +451,19 @@ std::expected<void, std::string> MetricsWriter::write_footer(
   if (finalized_) {
     return std::unexpected("metrics log already has a footer");
   }
+#if defined(PIGPEN_SLIM_LOGS) && PIGPEN_SLIM_LOGS
+  static_cast<void>(started_);
+  auto status = write_line(stream_, path_,
+                           FooterRecord{
+                               .complete = complete,
+                               .finish_reason = reason,
+                               .error = error,
+                               .final_score = final_score,
+                               .items_eaten = eaten_counts_,
+                               .tool_call_counts = tool_counts_,
+                               .turns_used = turns_used,
+                           });
+#else
   const auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(
       std::chrono::steady_clock::now() - started_);
   auto status = write_line(stream_, path_,
@@ -376,6 +477,7 @@ std::expected<void, std::string> MetricsWriter::write_footer(
                                .turns_used = turns_used,
                                .duration_ms = duration.count(),
                            });
+#endif
   if (status) {
     finalized_ = true;
   }

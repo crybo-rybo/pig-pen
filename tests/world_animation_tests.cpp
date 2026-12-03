@@ -133,3 +133,41 @@ TEST_CASE("wall-blocked moves do not animate movement") {
   CHECK(animation.blob_position().x == Catch::Approx(5.0F));
   CHECK(animation.blob_position().y == Catch::Approx(5.0F));
 }
+
+TEST_CASE("visual world keeps items until animated eat completes") {
+  pigpen::world::World world{10000};
+  // Seed 10000 has an apple at (6,5), one step east of spawn (5,5).
+  REQUIRE(world.item_at({.x = 6, .y = 5}).has_value());
+
+  pigpen::ui::WorldAnimationState animation;
+  animation.reset(world);
+
+  const pigpen::core::ToolActivityFeed activities{
+      move_activity(1, {.x = 5, .y = 5}, {.x = 6, .y = 5}),
+      {
+          .tick = 2,
+          .turn = 1,
+          .kind = pigpen::core::ToolKind::eat,
+          .outcome = pigpen::core::ToolOutcome::succeeded,
+          .arguments_json = "{}",
+          .before = {.x = 6, .y = 5},
+          .after = {.x = 6, .y = 5},
+      },
+  };
+
+  // Initial frame consumes the burst at t=1.0; mid-move at 1.075 item stays.
+  animation.update(activities, {.x = 6, .y = 5}, 1.000);
+  animation.update(activities, {.x = 6, .y = 5}, 1.075);
+  REQUIRE(animation.visual_world().has_value());
+  CHECK(animation.visual_world()->item_at({.x = 6, .y = 5}).has_value());
+
+  // Mid-eat (1.150..1.380): blob arrived, item still visible until eat ends.
+  animation.update(activities, {.x = 6, .y = 5}, 1.250);
+  CHECK(animation.visual_world()->item_at({.x = 6, .y = 5}).has_value());
+
+  // After eat completes (>= 1.380): item consumed and score updated in
+  // lockstep.
+  animation.update(activities, {.x = 6, .y = 5}, 1.400);
+  CHECK_FALSE(animation.visual_world()->item_at({.x = 6, .y = 5}).has_value());
+  CHECK(animation.visual_world()->score() > 0);
+}

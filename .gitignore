@@ -1,5 +1,7 @@
 /build/
 /logs/
+/data/
+/models/
 /compile_commands.json
 /imgui.ini
 .cache/

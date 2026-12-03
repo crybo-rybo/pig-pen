@@ -1,0 +1,18 @@
+{
+  "description": "Ultra-minimal prompt for context-distilled specialist models: game rules, strategy, and compact status format are baked directly into weights.",
+  "system": "{embodiment}\n{world_tools}\n{item_values}\n{limits}",
+  "embodiment": "Pig Pen 10x10 (0..9), spawn ({spawn_x},{spawn_y}). Max {max_tool_calls} tool calls/turn, {turn_budget} turns.",
+  "coordinates": "",
+  "world_tools": "Tools: look(direction), move(direction), eat(). Directions: north, south, east, west.",
+  "known_values": "Values: truffle +10, apple +3, berry +1, toadstool -5.",
+  "hidden_values": "Values hidden.",
+  "opaque_look": "",
+  "transparent_look": "",
+  "reward_feedback": "",
+  "withheld_feedback": "",
+  "limits": "Call tools directly, then output 1 status line.",
+  "turn_instructions": "Turn {turn}/{turn_budget}.",
+  "zero_tool_correction": " Call a tool.",
+  "round_limit_notice": " Round limit reached.",
+  "guidance_header": "\nGuidance: "
+}

@@ -554,7 +554,7 @@ void AppUi::recreate_session(const bool auto_play) {
 
   // Destroying the old session writes its footer ("abandoned" if unfinished).
   session_ = std::move(*created);
-  animation_.reset(session_->world().position());
+  animation_.reset(session_->world());
   pump_stats_ = {};
   session_prompt_file_ = prompt_file;
   visible_error_.clear();
@@ -806,7 +806,9 @@ void AppUi::draw_world_panel() {
     return;
   }
 
-  const auto &simulation = session_->world();
+  const auto &simulation = animation_.visual_world()
+                               ? *animation_.visual_world()
+                               : session_->world();
   const auto available = ImGui::GetContentRegionAvail();
   const auto em = ImGui::GetFontSize();
   const auto line_h = ImGui::GetTextLineHeightWithSpacing();
@@ -1396,7 +1398,9 @@ void AppUi::draw_stats_panel() {
   }
 
   const auto snapshot = session_->runner().snapshot();
-  const auto &simulation = session_->world();
+  const auto &simulation = animation_.visual_world()
+                               ? *animation_.visual_world()
+                               : session_->world();
   const auto em = ImGui::GetFontSize();
 
   ImGui::Text("Score");

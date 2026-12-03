@@ -22,6 +22,7 @@ set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 option(PIGPEN_BUILD_GUI "Build the Dear ImGui application" ON)
 option(PIGPEN_BUILD_TESTS "Build pig-pen's test suite" ON)
 option(PIGPEN_WARNINGS_AS_ERRORS "Treat warnings in pig-pen code as errors" ON)
+option(PIGPEN_SLIM_LOGS "Emit compact training-focused JSONL metrics logs" OFF)
 set(
   PIGPEN_SCRY_SOURCE
   ""
@@ -75,6 +76,9 @@ add_library(pigpen_agent STATIC
 target_link_libraries(pigpen_agent PUBLIC pigpen_core PRIVATE scry::scry)
 pigpen_target(pigpen_agent)
 target_compile_features(pigpen_agent PRIVATE cxx_std_26)
+if(PIGPEN_SLIM_LOGS)
+  target_compile_definitions(pigpen_agent PRIVATE PIGPEN_SLIM_LOGS=1)
+endif()
 
 # ImGui-free UI logic shared by the GUI and the tests.
 if(PIGPEN_BUILD_GUI OR PIGPEN_BUILD_TESTS)
@@ -91,6 +95,10 @@ endif()
 add_executable(pig-pen-headless src/app/headless_main.cpp)
 target_link_libraries(pig-pen-headless PRIVATE pigpen_agent)
 pigpen_target(pig-pen-headless)
+
+add_executable(pig-pen-datagen src/app/datagen_main.cpp)
+target_link_libraries(pig-pen-datagen PRIVATE pigpen_agent)
+pigpen_target(pig-pen-datagen)
 
 if(PIGPEN_BUILD_GUI)
   find_package(OpenGL REQUIRED)

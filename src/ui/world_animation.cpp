@@ -8,12 +8,39 @@
 namespace pigpen::ui {
 
 void WorldAnimationState::reset(const world::Position position) noexcept {
+  visual_world_.reset();
   pending_.clear();
   active_.reset();
   activity_cursor_ = 0;
   progress_ = 0.0F;
   blob_ = {.x = static_cast<float>(position.x),
            .y = static_cast<float>(position.y)};
+}
+
+void WorldAnimationState::reset(const world::World &initial) {
+  reset(initial.position());
+  visual_world_ = initial;
+}
+
+void WorldAnimationState::apply_visual_step(const Step &step) {
+  if (!visual_world_) {
+    return;
+  }
+  switch (step.kind) {
+  case core::ToolKind::move:
+    if (step.direction) {
+      static_cast<void>(visual_world_->move(*step.direction));
+    }
+    break;
+  case core::ToolKind::look:
+    if (step.direction) {
+      static_cast<void>(visual_world_->look(*step.direction));
+    }
+    break;
+  case core::ToolKind::eat:
+    static_cast<void>(visual_world_->eat());
+    break;
+  }
 }
 
 void WorldAnimationState::set_speed(const float speed) noexcept {
@@ -57,6 +84,7 @@ void WorldAnimationState::update(const core::ToolActivityFeed &activities,
       return;
     }
     step_started = active_started_ + duration;
+    apply_visual_step(*active_);
     active_.reset();
   }
 
