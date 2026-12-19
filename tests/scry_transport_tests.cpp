@@ -230,7 +230,14 @@ TEST_CASE("Scry bounds requested calls across batches and resets each turn") {
             .at("calls_remaining_this_turn") == 0);
   const auto requests = run.server.requests();
   REQUIRE(requests.size() == 3);
+  // Scry leaves tool_choice alone while budget remains. Once the budget is
+  // spent, the follow-up request forbids tool calls on the wire. It still
+  // declares the tools, so the earlier tool history stays valid.
+  CHECK_FALSE(nlohmann::json::parse(requests[0].body).contains("tool_choice"));
+  CHECK_FALSE(nlohmann::json::parse(requests[1].body).contains("tool_choice"));
   const auto body = nlohmann::json::parse(requests.back().body);
+  CHECK(body.at("tool_choice") == "none");
+  CHECK(body.at("tools").size() == 3);
   bool found = false;
   for (const auto &message : body.at("messages")) {
     if (message.value("tool_call_id", "") == "second") {
@@ -253,6 +260,9 @@ TEST_CASE("Scry bounds requested calls across batches and resets each turn") {
   CHECK(run.outcome->tool_stats->calls == 1);
   CHECK(run.outcome->tool_stats->rejected_calls == 0);
   REQUIRE(run.activities.size() == 3);
+  // A new turn gets a fresh budget, so its first request allows tools again.
+  CHECK_FALSE(nlohmann::json::parse(run.server.requests()[3].body)
+                  .contains("tool_choice"));
   CHECK(run.activities.back().scry_turn_id !=
         run.activities.front().scry_turn_id);
   CHECK(run.activities.back().round == 1);
@@ -483,6 +493,27 @@ TEST_CASE("provider failures keep Scry's diagnostics and attempt count") {
   CHECK(run.outcome->error ==
         "provider rejected the request (HTTP 404, openai:model_not_found)");
   CHECK_FALSE(run.outcome->tool_stats);
+}
+
+TEST_CASE("malformed streamed tool arguments report the stream diagnostic") {
+  // A server that cuts a tool call off mid-JSON still answers HTTP 200. The
+  // turn must name the bad arguments, not report a generic transport failure.
+  ScriptedWorld run;
+  run.enqueue(openai_tool_stream({
+      {.id = "cut", .name = "move", .arguments = R"({"direction":"ea)"},
+  }));
+  run.send();
+  run.finish();
+
+  REQUIRE(run.outcome->status == TurnStatus::error);
+  CHECK(run.outcome->error ==
+        "OpenAI streamed tool arguments must be a JSON object: JSON text is "
+        "not valid: unterminated string at line 1, column 14 (HTTP 200)");
+  CHECK(run.outcome->error.find("response consumer rejected") ==
+        std::string::npos);
+  CHECK(run.activities.empty());
+  CHECK(run.world.position() == (pigpen::world::Position{5, 5}));
+  CHECK(run.conversation.messages().empty());
 }
 
 TEST_CASE("provider failure after a tool round keeps request identity and "

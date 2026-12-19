@@ -101,7 +101,8 @@ Preserve these invariants:
   the world bindings, `World` outlives the harness, and transport destruction
   cancels and disconnects delivery.
 - **Budget & round limits:** Scry enforces admission, the 4-request per-turn
-  call budget (invalid calls count too), and `ToolRoundLimitPolicy::complete`
+  call budget (invalid calls count too; once it is spent, Scry sends
+  `tool_choice: "none"`), and `ToolRoundLimitPolicy::complete`
   (preserving history). `WorldTools` owns only world semantics and visibility;
   exact activity payloads come from `on_tool_call`.
 - **Sampling seed:** `Config::sampling_seed` maps to Scry's
