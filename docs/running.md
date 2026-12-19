@@ -1,17 +1,17 @@
 # Running Pig Pen
 
-Both the GUI and CLI connect to an OpenAI-compatible chat endpoint. By default,
-they talk to Ollama at `http://127.0.0.1:11434/v1`. Pig Pen doesn't pick a
-default model, so pull one first:
+Pig Pen connects to an OpenAI-compatible chat endpoint. By default, it talks to
+Ollama at `http://127.0.0.1:11434/v1`. Pig Pen doesn't pick a default model, so
+pull one first:
 
 ```sh
 ollama serve          # if Ollama isn't already running
 ollama pull YOUR_MODEL
 ```
 
-To use another OpenAI-compatible server, pass `--base-url` (CLI) or edit
-**Base URL** (GUI). If `PIGPEN_API_KEY` is set in your environment, Pig Pen
-sends it as the bearer token. Local Ollama doesn't need a key.
+To use another OpenAI-compatible server, pass `--base-url`. If `PIGPEN_API_KEY`
+is set in your environment, Pig Pen sends it as the bearer token. Local Ollama
+doesn't need a key.
 
 The model plays autonomously—you don't have to chat with it to keep it moving.
 The system prompt explains the pen and tools, and Pig Pen sends a short
@@ -114,62 +114,6 @@ written cleanly before exiting. On a timeout, the CLI waits up to 15 seconds
 for cancellation before giving up. If the metrics writer fails, the episode
 ends immediately with finish reason `error` and exit code `4`.
 
-## GUI
-
-```sh
-./build/dev/pig-pen --model YOUR_MODEL
-```
-
-Passing `--model NAME` fills in **Model** and starts the episode right away.
-`--base-url URL` and `--prompts FILE` pre-fill their fields in **Settings** in
-the same way. All three accept `--option=value`.
-
-Without `--model`, the GUI opens idle until you enter a model name in the top
-bar (or **Settings**) and press **Play** or **Reset**. Panels are dockable and
-save their layout to `imgui.ini` in the working directory.
-
-- **Top bar**: Always-visible **Model** input, **Play / Pause / Stop / Reset**,
-  **Seed** + **Reroll**, live **Score**, **Turn** counter, and episode state
-  badge (`IDLE`, `PLAYING` / `THINKING`, `PAUSED`, `CLEARED`, `FINISHED`, or
-  `ERROR`).
-- **World**: The 10×10 pen with `0`–`9` axis labels and `(0,0)` at the
-  south-west corner. Unseen cells have a dark fog-of-war tint; observed cells
-  have a teal highlight. An item legend sits right below the grid alongside the
-  blob's position, what it is standing on, and the last action. Bursts of tool
-  calls animate one step at a time instead of teleporting. Hover any cell to
-  inspect its coordinates, item, and observed status.
-- **Transcript**: Turn-by-turn readable tool pills (e.g.
-  `look north -> berry (6,9)`) and streamed model narration, with full raw JSON
-  payloads available on hover. Scrolls automatically by default, optionally
-  shows automatic turn prompts, and flags turns with zero decoded world-tool
-  calls.
-- **Event Log**: Searchable monospace table of every decoded world-tool call
-  (tick, turn, tool, raw arguments, raw result).
-- **Settings**:
-  - *Connection*: Base URL and model name.
-  - *Scenario*: Preset dropdown (**Default**, **Hidden values**, **No reward
-    feedback**, **Opaque look**, **Blind learning**) plus individual checkboxes
-    (toggling a checkbox switches the dropdown to **Custom**). The preset name
-    is saved to the log as `prompt_variant`. **Prompt file** loads a JSON
-    template file (empty = built-in) and reloads it on every **Reset**, showing
-    inline errors without discarding the current session if loading fails.
-  - *Session & Sampling*: World seed (with **Reroll + Reset**), turn budget,
-    tool rounds per turn, max output tokens, temperature, optional `top_p`,
-    **Disable reasoning** toggle, and optional sampling seed. Use the
-    checkboxes next to `top_p` and sampling seed to include them in requests.
-    All session settings apply on **Reset**.
-  - *Playback*: Animation speed slider (applies immediately).
-  - *Active Session & System prompt*: Metrics log path and a collapsible view
-    of the rendered system prompt for the active session.
-- **Stats**: Live score, turn progress bar, last turn latency, finish reason,
-  per-item eat counts, per-tool call counts, eat success/failure totals, and a
-  **Diagnostics** section for callback/transport/animation queue depths.
-
-Editing connection or scenario settings never mutates a running episode—a
-banner appears (`"Settings changed — press Reset to apply."`) until you hit
-**Reset**, which tears down the session and spins up a fresh world,
-conversation, tool registry, and log.
-
 ## How an episode ends
 
 Every finished episode records one of five `finish_reason` values in its log
@@ -179,10 +123,9 @@ footer:
 |---|---|
 | `turn_budget` | The model used all turns in the budget. |
 | `objective_complete` | Every positive-value item has been eaten (remaining toadstools don't matter). |
-| `stopped` | You clicked **Stop**, or the CLI caught a signal or timed out. |
+| `stopped` | The CLI caught a signal or timed out (or a session caller invoked `stop()`). |
 | `cancelled` | The active model turn ended via cancellation. |
 | `error` | A terminal failure in the transport, model turn, or metrics writer (Pig Pen does not retry). |
 
-Closing the window or hitting **Reset** mid-episode still writes a footer with
-`"complete": false` and `"finish_reason": "abandoned"`, so logs are never left
-truncated.
+Destroying a session mid-episode still writes a footer with `"complete": false`
+and `"finish_reason": "abandoned"`, so logs are never left truncated.

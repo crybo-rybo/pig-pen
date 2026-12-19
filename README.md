@@ -7,8 +7,6 @@ The blob can't see the screen. All it gets are three tools: `look`, `move`, and
 sit back, watch it stumble around the pen, and see whether it hunts down the
 truffle or happily snacks on a poisonous toadstool.
 
-![The Pig Pen GUI during an episode, with the blob looking west.](docs/images/pig-pen-gui.png)
-
 ## How the game works
 
 - **The pen**: a walled 10×10 grid (`0` to `9`, with `(0,0)` in the south-west
@@ -26,12 +24,6 @@ truffle or happily snacks on a poisonous toadstool.
 - **Deterministic worlds**: same seed + same moves = exact same pen every time.
   Every run also saves a JSONL log under `logs/` so you can inspect it later.
 
-You can run Pig Pen in two ways:
-
-- **`pig-pen`**: desktop GUI where you watch the blob explore in real time, read
-  its narration, inspect tool calls, and tweak settings.
-- **`pig-pen-headless`**: CLI runner for quick terminal runs and scripts.
-
 ## Let an LLM play
 
 ### 1. Grab the prerequisites
@@ -41,7 +33,6 @@ You'll need:
 - GCC 16.2+ (for C++26 reflection)
 - CMake 3.31+ and Ninja
 - `libcurl`
-- OpenGL 3.2+ (for the GUI)
 - Python 3 (for the test suite)
 - [`just`](https://github.com/casey/just) (optional, for the short commands below)
 
@@ -60,13 +51,7 @@ ollama pull YOUR_MODEL
 
 ### 3. Build and run
 
-Start the GUI and drop your model straight into the pen:
-
-```sh
-just run dev --model YOUR_MODEL
-```
-
-Or run a quick 4-turn episode in your terminal:
+Run a quick 4-turn episode in your terminal:
 
 ```sh
 just run-headless dev --model YOUR_MODEL --turns 4 --seed 42
@@ -77,18 +62,13 @@ No `just`? Plain CMake works too:
 ```sh
 cmake --preset dev
 cmake --build --preset dev
-./build/dev/pig-pen --model YOUR_MODEL
 ./build/dev/pig-pen-headless --model YOUR_MODEL --turns 4 --seed 42
 ```
-
-If you launch `pig-pen` without `--model`, the window opens idle and waits for
-you to type a model name in the top bar (or **Settings**) and hit **Play**.
 
 ## Make it harder
 
 Want to see how a model handles less information? Flip on any combination of
-these flags (or pick a preset like **Blind learning** in the GUI's **Settings**
-tab):
+these flags:
 
 | Flag | What it hides |
 |---|---|
@@ -114,7 +94,7 @@ The test suite runs offline with no model server required. See
 ## More docs
 
 - [Building](docs/building.md) — prerequisites, presets, CMake options, and macOS setup
-- [Running](docs/running.md) — CLI flags, exit codes, and GUI panels
+- [Running](docs/running.md) — CLI flags and exit codes
 - [World & tools](docs/world.md) — grid rules, tool schemas, and JSON responses
 - [Prompt files](docs/prompts.md) — customize the prompts with JSON templates
 - [Logs](docs/logs.md) — JSONL log format and handy `jq` snippets

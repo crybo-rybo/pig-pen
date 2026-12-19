@@ -1,6 +1,5 @@
 /// @file config.hpp
-/// @brief Episode settings shared verbatim by the GUI and headless front
-/// ends.
+/// @brief Episode settings shared across front ends.
 #pragma once
 
 #include "core/prompt_templates.hpp"

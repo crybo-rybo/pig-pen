@@ -4,7 +4,7 @@
 /// wall-rejected calls never animate.
 ///
 /// WorldAnimationState takes the current time as a parameter, so these cases
-/// step a fake clock instead of needing ImGui or a real frame loop.
+/// step a fake clock instead of needing a front end or a real frame loop.
 
 #include "ui/world_animation.hpp"
 

@@ -31,7 +31,6 @@ include(Catch)
 add_executable(
   pigpen_tests
     tests/episode_runner_tests.cpp
-    tests/gui_options_tests.cpp
     tests/metrics_writer_tests.cpp
     tests/prompt_file_tests.cpp
     tests/prompt_render_tests.cpp

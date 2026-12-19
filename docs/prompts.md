@@ -13,11 +13,6 @@ Pass a prompt file to the CLI with `--prompts`:
 ./build/dev/pig-pen-headless --model YOUR_MODEL --prompts prompts/terse.json
 ```
 
-In the GUI, enter the path in **Controls → Prompt file** (or pass
-`--prompts FILE` on startup). Expand **System prompt** in **Controls** to
-inspect the rendered prompt for the current session (see
-[GUI](running.md#gui)).
-
 ## Format
 
 A prompt file is a single JSON object mapping template names to strings. Any
@@ -118,10 +113,6 @@ Pig Pen reloads the prompt file every time it creates a session:
 2. Run with `--prompts your-file.json`.
 3. Inspect `system_prompt` in the log header and `user_message` in each `turn`
    record, then tweak and re-run.
-
-In the GUI, just edit the file and click **Reset**. If the edited file fails to
-parse or validate, the current session stays intact and **Controls** displays
-the error.
 
 ## Replaying prompts from a log
 

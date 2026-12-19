@@ -38,15 +38,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        preset: [dev, release, headless]
+        preset: [dev, release]
     env:
       DEBIAN_FRONTEND: noninteractive
     steps:
       - uses: actions/checkout@v5
 
-      # Debian trixie packages: CMake 3.31, Ninja, libcurl for Scry, Python
-      # for the CLI tests, and SDL3's X11, Wayland, and GL build headers
-      # (docs/building.md).
+      # Debian trixie packages: CMake 3.31, Ninja, libcurl for Scry, and
+      # Python for the CLI tests (docs/building.md).
       - name: Install build dependencies
         run: |
           apt-get update
@@ -55,21 +54,7 @@ jobs:
             ninja-build \
             pkg-config \
             python3 \
-            libcurl4-openssl-dev \
-            libgl1-mesa-dev \
-            libx11-dev \
-            libxcursor-dev \
-            libxext-dev \
-            libxfixes-dev \
-            libxi-dev \
-            libxinerama-dev \
-            libxkbcommon-dev \
-            libxrandr-dev \
-            libxrender-dev \
-            libxss-dev \
-            libxtst-dev \
-            libwayland-dev \
-            wayland-protocols
+            libcurl4-openssl-dev
 
       - name: Configure
         run: cmake --preset ${{ matrix.preset }}

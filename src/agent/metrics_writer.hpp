@@ -24,7 +24,7 @@ namespace pigpen::agent {
 
 /// @brief What the log header records about where the prompts came from.
 struct SessionLabels {
-  /// The `--prompt-variant` label or the GUI preset name.
+  /// Free-form prompt variant label (e.g. `--prompt-variant`).
   std::string prompt_variant{"default"};
   /// The prompt file as given, or empty for the built-in text.
   std::optional<std::filesystem::path> prompt_file{};
