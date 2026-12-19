@@ -93,7 +93,7 @@ Written and flushed once per conversation turn when it finishes.
 | `zero_tool_turn` | `true` when the turn only produced narration or invalid tool calls. |
 | `output_truncated` | `true` when the final assistant text hit `max_output_tokens` (`finish_reason: "length"`). Scry commits the turn and the episode continues. |
 | `input_tokens`, `output_tokens` | Provider-reported token counts. |
-| `attempts` | Provider request attempts (including retries). On failure, the attempt number that failed; `0` if none were attempted; `null` when Scry doesn't report it (through Scry v0.10.0, cancelled turns omit this count). |
+| `attempts` | Provider request attempts (including retries). On failure, the attempt number that failed; `0` if none were attempted; `null` when Scry doesn't report it (through Scry v0.11.0, cancelled turns omit this count). |
 | `latency_ms` | Locally measured turn duration. |
 | `scry_tools` | Tool stats from Scry's completion (see below), or `null` if the turn failed/cancelled without a completion. |
 

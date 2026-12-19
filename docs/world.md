@@ -160,6 +160,12 @@ wrong (or asking it to wrap up without calling more tools):
 {"error":"tool call limit for this turn reached; respond without calling tools"}
 ```
 
+Once a turn has used its 4 requests, Scry also sends `tool_choice: "none"` on
+that turn's follow-up requests. The tools stay declared, so the earlier tool
+history stays valid, but the server won't let the model call them. The error
+above is a backstop. You'll see it when calls past the limit come in the same
+batch, or when a server ignores `tool_choice`.
+
 Scry's admission hook also rejects further world actions (including later calls
 in the same batch) once either:
 
