@@ -13,9 +13,10 @@
 CMake automatically fetches all other dependencies at pinned versions (see
 `cmake/dependencies.cmake` and `cmake/testing.cmake`):
 [Scry](https://github.com/crybo-rybo/scry) (which pulls in
-[Scrydantic](https://github.com/crybo-rybo/scrydantic)), and (for tests) Catch2
-and `nlohmann/json`. The first configure clones them, so it needs network
-access. Subsequent configures reuse `build/<preset>/_deps`.
+[Scrydantic](https://github.com/crybo-rybo/scrydantic)),
+[FTXUI](https://github.com/ArthurSonzogni/FTXUI) (when `PIGPEN_BUILD_TUI=ON`),
+and (for tests) Catch2 and `nlohmann/json`. The first configure clones them, so
+it needs network access. Subsequent configures reuse `build/<preset>/_deps`.
 
 ### Arch Linux
 
@@ -55,37 +56,42 @@ cmake --preset dev            # Debug, tests, warnings as errors
 cmake --build --preset dev
 ```
 
-- `dev`: Debug build with tests and `-Werror`.
+- `dev`: Debug build with TUI, tests, and `-Werror`.
 - `release`: same as `dev`, with `CMAKE_BUILD_TYPE=Release`.
+- `headless`: Debug build with `PIGPEN_BUILD_TUI=OFF` (skips FTXUI completely).
 
 Each preset writes to `build/<preset>/` and exports `compile_commands.json`.
 Binaries built in `build/<preset>/`:
 
+- `pig-pen` — interactive FTXUI terminal UI (omitted in `headless`)
 - `pig-pen-headless` — CLI runner
 - `pigpen_tests` — main Catch2 test binary
 - `pigpen_reflection_tests` — isolated Catch2 binary for reflection tests
 
 ## `justfile` recipes
 
-Every `just` recipe configures first, so `just run-headless` works from a fresh
-checkout. The first positional argument is always the preset name; any extra
-arguments are forwarded to the binary.
+Every `just` recipe configures first, so `just run` and `just run-headless`
+work from a fresh checkout. The first positional argument is always the preset
+name; any extra arguments are forwarded to the binary.
 
 ```sh
 just build                        # configure + build dev
 just build release
+just build headless               # headless-only (no FTXUI)
 just test                         # build + ctest on dev
+just run dev --model YOUR_MODEL --turns 20 --seed 42
 just run-headless dev --model YOUR_MODEL --turns 4 --seed 42
-just ci                           # format + lint + dev/release builds and tests
+just ci                           # format + lint + dev/release/headless builds and tests
 ```
 
-> **Watch out:** `run-headless` expects the preset **first**. Running
-> `just run-headless --model YOUR_MODEL` treats `--model` as the preset name.
+> **Watch out:** `run` and `run-headless` expect the preset **first**. Running
+> `just run --model YOUR_MODEL` treats `--model` as the preset name.
 
 ## CMake options
 
 | Option | Default | Effect |
 |---|---|---|
+| `PIGPEN_BUILD_TUI` | `ON` | Fetch FTXUI and build `pigpen_tui` + `pig-pen` (and TUI unit tests). |
 | `PIGPEN_BUILD_TESTS` | `ON` | Build both Catch2 test binaries and register CTest cases. |
 | `PIGPEN_WARNINGS_AS_ERRORS` | `ON` | Enable `-Werror` for Pig Pen sources only. |
 | `PIGPEN_SCRY_SOURCE` | *(empty)* | Deprecated alias for a local Scry checkout (kept for compatibility). |

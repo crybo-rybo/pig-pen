@@ -2,7 +2,7 @@
 
 ```sh
 just test   # build the dev preset and run ctest
-just ci     # format + lint + dev/release builds and tests
+just ci     # format + lint + dev/release/headless builds and tests
 ```
 
 Without `just`:
@@ -37,6 +37,7 @@ CTest runs two groups of tests.
 
 | File | Covers |
 |---|---|
+| `tests/cli_options_tests.cpp` | Shared CLI option parsing for both `headless` and `tui` modes, `--opt val` / `--opt=val`, flag rejection, range bounds, and usage text. |
 | `tests/world_tests.cpp` | Grid constants, seeded item placement, movement and wall collisions, `look` rays, `eat` and scoring, objective completion, and byte-for-byte seed determinism via `World::dump()`. |
 | `tests/world_tools_tests.cpp` | Flat typed tool responses plus the `opaque_look` and `reward_feedback` toggles. |
 | `tests/scry_transport_tests.cpp` | Full HTTP/libcurl round trips against `scry::testing::ScriptedServer`: compile-time reflected schemas, `skip_null` wire encoding, `calls_remaining_this_turn`, standalone registry manifests, turn call budgets across batches/turns, wire-level `tool_choice: "none"` once the budget is spent, model-visible decode errors, `top_p` and `reasoning_mode` forwarding, recoverable `FinishReason::length` truncation, exact dispatch payloads, dispatch-failure and shutdown side effects, post-completion/log-failure admission refusals, round-limit history preservation, cancellation, transport lifetime, attempt counts, formatted provider error details, and stream diagnostics (such as malformed tool arguments on an HTTP 200) reaching the turn error. |
@@ -47,6 +48,7 @@ CTest runs two groups of tests.
 | `tests/session_tests.cpp` | Config validation and atomic ownership of the seeded world and registered tool harness. |
 | `tests/tool_format_tests.cpp` | Human-readable formatting of decoded `look`, `move`, and `eat` tool activities for interactive transcripts. |
 | `tests/world_animation_tests.cpp` | Turning the typed activity feed into an ordered visual timeline using caller-supplied timestamps. |
+| `tests/tui_app_tests.cpp` | Offscreen FTXUI rendering and synthetic-event tests for `pigpen::ui::TuiApp` (compiled when `PIGPEN_BUILD_TUI=ON`): idle screen, 10×10 grid axes/items/fog-of-war/look & eat highlights, tab switching, guidance & settings focus safety, inline error preservation, and pending-reset application. |
 
 ### CLI tests
 
@@ -59,7 +61,8 @@ Registered in `cmake/testing.cmake`:
   to the provider, stdout, JSONL logs, exit code `0` (valid `move`), exit code
   `5` (schema-invalid calls only), `--prompts` overrides, and exit code `2` on
   bad placeholders.
-- `pigpen_headless_help`: verifies `--help` exits `0`.
+- `pigpen_headless_help` / `pigpen_tui_help`: verify `--help` exits `0`
+  (`pigpen_tui_help` is registered when `PIGPEN_BUILD_TUI=ON`).
 - `pigpen_headless_requires_model`, `pigpen_headless_rejects_invalid_bounds`
   (`--max-tool-rounds 65`), `pigpen_headless_rejects_invalid_temperature`
   (`--temperature nan`), and `pigpen_headless_rejects_invalid_sampling_seed`

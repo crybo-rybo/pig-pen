@@ -17,6 +17,47 @@ The model plays autonomously—you don't have to chat with it to keep it moving.
 The system prompt explains the pen and tools, and Pig Pen sends a short
 automatic turn prompt on every turn until the episode ends.
 
+## Interactive TUI (`pig-pen`)
+
+```sh
+./build/dev/pig-pen --model YOUR_MODEL --turns 20 --seed 42
+```
+
+`pig-pen` accepts the same shared flags as `pig-pen-headless` (except
+`--timeout-seconds`), and `--model` is optional:
+
+- With `--model`: creates the session, queues `--input` if given, and starts
+  playing immediately.
+- Without `--model`: opens idle so you can switch to `[3] Stats & Settings`,
+  press `e` or `Enter` to configure a model and seed, press `Esc`, and press `r`
+  to create the session (or `Space` to start playing).
+
+### Layout & controls
+
+- **Left pane:** live 10×10 grid (`(0,0)` at south-west) with fog-of-war,
+  animated blob movement, `look` ray highlights, transient `eat` highlights,
+  legend (`b:+1  a:+3  T:+10  x:-5`), coordinates, and last tool summary.
+- **Right pane:** three switchable tabs (`1`/`2`/`3` or `Tab`):
+  1. **Transcript:** turn-by-turn readable tool summaries, zero-tool warnings,
+     and streamed model narration (`j`/`k`/arrows/`PgUp`/`PgDn` to scroll,
+     `G`/`End` for live tail).
+  2. **Event Log:** decoded `ToolActivity` feed with raw argument/result JSON
+     and position transitions.
+  3. **Stats & Settings:** live score/progress/item/tool/pump diagnostics plus
+     an interactive settings form (editing session settings shows a pending
+     reset banner without mutating the running episode; animation speed applies
+     live).
+- **Hotkeys (inactive while typing in guidance or a Settings text box):**
+  - `Space`: play / pause
+  - `s`: stop current episode
+  - `r`: reset session and apply pending settings
+  - `n`: reroll seed and reset
+  - `g`: open inline guidance input (`Enter` queues guidance, `Esc` cancels)
+  - `1`–`3` / `Tab`: switch right-pane view
+  - `e` / `Enter` (on Tab 3): focus Settings form (`Esc` leaves)
+  - `q` / `Ctrl+C`: cooperative quit (cancels an active turn and waits up to 5 s
+    so the JSONL footer is written cleanly)
+
 ## Headless CLI
 
 ```sh
@@ -63,7 +104,7 @@ out long plans. For per-turn call budgets and round limits, see
 | Flag | Default | Description |
 |---|---|---|
 | `--base-url URL` | `http://127.0.0.1:11434/v1` | Model server endpoint. |
-| `--model NAME` | *(required)* | Exact model identifier sent to the server. |
+| `--model NAME` | *(required in headless; optional in TUI)* | Exact model identifier sent to the server. |
 | `--seed INTEGER` | `0` | World seed (controls item placement). |
 | `--turns INTEGER` | `20` | Turn budget (`1`–`10000`). |
 | `--max-tool-rounds INTEGER` | `5` | Maximum tool rounds per turn (`1`–`64`). |
@@ -72,7 +113,7 @@ out long plans. For per-turn call budgets and round limits, see
 | `--top-p NUMBER` | *(unset)* | Nucleus sampling `top_p` (`0.0`–`1.0`); omitted when unset. |
 | `--reasoning-mode MODE` | `disabled` | `disabled` (sends `reasoning_effort: "none"`) or `provider_default` (omits it). |
 | `--sampling-seed INTEGER` | *(unset)* | Provider sampling seed (`0`–`4294967295`); sent as `seed` only when set. |
-| `--timeout-seconds INTEGER` | `300` | Wall-clock timeout for the episode (`1`–`86400`). |
+| `--timeout-seconds INTEGER` | `300` | Wall-clock timeout for the episode (`1`–`86400`, `pig-pen-headless` only). |
 | `--log-dir PATH` | `logs` | Directory for the JSONL log file. |
 | `--prompts FILE` | *(built-in)* | Custom JSON prompt templates (see [Prompt files](prompts.md)). |
 | `--prompt-variant NAME` | `default` | Free-form label recorded in the log header (does not alter prompts). |

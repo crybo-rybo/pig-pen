@@ -1,25 +1,27 @@
 # Architecture
 
-Pig Pen is a C++23 application organized into four layers and a thin CLI entry
-point. Only `src/agent` uses C++26 reflection, and it is the only layer that
-depends on Scry. That separation lets almost everything be tested without a
-model server.
+Pig Pen is a C++23 application organized into four layers and two thin entry
+points (`pig-pen` FTXUI TUI and `pig-pen-headless` CLI). Only `src/agent` uses
+C++26 reflection, and it is the only layer that depends on Scry. That
+separation lets almost everything be tested without a model server.
 
 ```
-src/app/headless_main.cpp   (argv parsing, signals, stdout)
-        │
-        ▼
-  agent::Session
-        ├── core::EpisodeRunner   turn loop, play/pause/stop
-        ├── ScryTurnTransport ──► scry::Harness ──► HTTP
-        ├── core::WorldTools      typed actions and visibility
-        ├── WorldToolBinding      Scry toolbox over WorldTools
-        ├── core::ToolActivity    typed semantics + exact payloads
-        ├── MetricsWriter         reflected JSONL
-        └── world::World          the simulation
+src/app/tui_main.cpp        (FTXUI loop, signals) ──► ui::TuiApp (pigpen_tui)
+src/app/headless_main.cpp   (signals, stdout)                   │
+        │                                                       │
+        └───────────────────────┬───────────────────────────────┘
+                                ▼
+                          agent::Session
+                                ├── core::EpisodeRunner   turn loop, play/pause/stop
+                                ├── ScryTurnTransport ──► scry::Harness ──► HTTP
+                                ├── core::WorldTools      typed actions and visibility
+                                ├── WorldToolBinding      Scry toolbox over WorldTools
+                                ├── core::ToolActivity    typed semantics + exact payloads
+                                ├── MetricsWriter         reflected JSONL
+                                └── world::World          the simulation
 
-src/ui/                     (front-end-agnostic animation & tool formatting)
-        └── links only pigpen_core
+src/ui/                     (pigpen_ui: animation & tool formatting, links only pigpen_core;
+                             pigpen_tui: FTXUI TuiApp, links FTXUI + pigpen_ui + pigpen_agent)
 ```
 
 ## `src/world` — the simulation
@@ -39,6 +41,7 @@ Scry, so including `<scry/...>` here won't compile.
 | Unit | Responsibility |
 |---|---|
 | `config.hpp` | `Config`: endpoint, model, seed, budgets, visibility flags, and prompt templates. |
+| `cli_options.cpp` | Shared `--option value` / `--option=value` CLI parser and usage text for both `pig-pen` and `pig-pen-headless`. |
 | `prompt_templates.hpp` | `PromptTemplates`: every piece of text sent to the model, with built-in defaults. |
 | `prompt_render.cpp` | `{name}` template syntax (`{{` / `}}` escape literals). One scanner drives both `check_template` and `render_template` so they can't drift. |
 | `prompt.cpp` | `validate_prompts`, system prompt rendering from `Config`, and per-turn prompt assembly (human guidance is appended verbatim and never template-expanded). |
@@ -135,8 +138,9 @@ enforces upper bounds on turn budget, tool rounds, and max output tokens.
 ### Front-end pumping
 
 `Session::pump()` gives the Scry harness up to 2 ms and 32 callbacks per call,
-then ticks the runner. Front ends drive it from their own main loop (the CLI
-calls `pump()` in a loop, sleeping 1 ms when idle).
+then ticks the runner. Front ends drive it from their own main loop (`pig-pen`
+uses `ftxui::Loop` with ~16 ms idle sleep and ticks `WorldAnimationState` from a
+monotonic clock; `pig-pen-headless` sleeps 1 ms when idle).
 
 Scry owns its background I/O worker, while all application callbacks and tools
 run exclusively on the pump thread—the caller never blocks waiting for HTTP.
@@ -144,7 +148,7 @@ Cancellation is cooperative for the same reason: `stop()` requests transport
 cancellation, and the episode only finishes once the terminal callback arrives
 so the JSONL footer is always written before exit.
 
-## `src/ui` — front-end-agnostic presentation helpers
+## `src/ui` — presentation helpers and FTXUI TUI
 
 `WorldAnimationState` turns bursts of tool activity into a timed visual queue
 so actions play back sequentially instead of teleporting, and `tool_format`
@@ -153,11 +157,21 @@ neither depends on a toolkit or wall clocks, `tests/world_animation_tests.cpp`
 and `tests/tool_format_tests.cpp` test them directly. `pigpen_ui` compiles
 `WorldAnimationState` and `tool_format` and links only `pigpen_core`.
 
-## `src/app` — entry point
+When `PIGPEN_BUILD_TUI` is `ON`, `pigpen_tui` compiles `ui::TuiApp`
+(`src/ui/tui_app.{hpp,cpp}`) against FTXUI, `pigpen_ui`, and `pigpen_agent`.
+Because `TuiApp` exposes its root `ftxui::Component` and takes monotonic
+timestamps in `tick()`, `tests/tui_app_tests.cpp` tests rendering and keyboard
+interactions headlessly with `ftxui::Screen::Create(...)` and synthetic
+`ftxui::Event`s.
 
-- `headless_main.cpp`: CLI argument parsing, `SIGINT`/`SIGTERM` handling
-  (setting only a `volatile sig_atomic_t`), incremental stdout printing, and
-  the exit-code policy in [Running Pig Pen](running.md#exit-codes).
+## `src/app` — entry points
+
+- `tui_main.cpp`: CLI parsing (`CliMode::tui`), `ftxui::Loop` pump driver, and
+  `SIGINT`/`SIGTERM`/`Ctrl+C` cooperative shutdown (5 s grace timeout) for
+  `pig-pen`.
+- `headless_main.cpp`: CLI parsing (`CliMode::headless`), `SIGINT`/`SIGTERM`
+  handling (setting only a `volatile sig_atomic_t`), incremental stdout
+  printing, and the exit-code policy in [Running Pig Pen](running.md#exit-codes).
 
 ## Build layout
 
@@ -172,6 +186,9 @@ boundary:
 | `pigpen_core` | C++23 | `src/core` |
 | `pigpen_agent` | C++26 + `-freflection` | `src/agent` |
 | `pigpen_ui` | C++23 | `tool_format.cpp`, `world_animation.cpp` (links only `pigpen_core`) |
+| `pigpen_tui` | C++23 | `tui_app.cpp` (built when `PIGPEN_BUILD_TUI=ON`; links FTXUI, `pigpen_ui`, `pigpen_agent`) |
+| `pig-pen` | C++23 | `src/app/tui_main.cpp` (built when `PIGPEN_BUILD_TUI=ON`) |
+| `pig-pen-headless` | C++23 | `src/app/headless_main.cpp` (never links FTXUI) |
 
 Because `pigpen_core` never links `scry::scry`, the C++23/reflection boundary
 is enforced by the build rather than convention. `pigpen_agent` links Scry and

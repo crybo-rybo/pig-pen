@@ -51,7 +51,16 @@ ollama pull YOUR_MODEL
 
 ### 3. Build and run
 
-Run a quick 4-turn episode in your terminal:
+Launch the interactive terminal UI (`pig-pen`):
+
+```sh
+just run dev --model YOUR_MODEL --turns 20 --seed 42
+```
+
+You can also launch `just run dev` with no `--model` to open idle and configure
+the model, seed, and scenario right inside the TUI.
+
+Prefer a scripted, non-interactive run? Use the headless CLI:
 
 ```sh
 just run-headless dev --model YOUR_MODEL --turns 4 --seed 42
@@ -62,6 +71,7 @@ No `just`? Plain CMake works too:
 ```sh
 cmake --preset dev
 cmake --build --preset dev
+./build/dev/pig-pen --model YOUR_MODEL --turns 20 --seed 42
 ./build/dev/pig-pen-headless --model YOUR_MODEL --turns 4 --seed 42
 ```
 
@@ -94,7 +104,7 @@ The test suite runs offline with no model server required. See
 ## More docs
 
 - [Building](docs/building.md) — prerequisites, presets, CMake options, and macOS setup
-- [Running](docs/running.md) — CLI flags and exit codes
+- [Running](docs/running.md) — interactive TUI controls, CLI flags, and exit codes
 - [World & tools](docs/world.md) — grid rules, tool schemas, and JSON responses
 - [Prompt files](docs/prompts.md) — customize the prompts with JSON templates
 - [Logs](docs/logs.md) — JSONL log format and handy `jq` snippets

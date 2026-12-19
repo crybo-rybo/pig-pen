@@ -11,6 +11,10 @@ build profile="dev": (configure profile)
 test profile="dev": (build profile)
     ctest --preset {{profile}}
 
+run profile="dev" *args: (configure profile)
+    cmake --build --preset {{profile}} --target pig-pen
+    ./build/{{profile}}/pig-pen {{args}}
+
 run-headless profile="dev" *args: (configure profile)
     cmake --build --preset {{profile}} --target pig-pen-headless
     ./build/{{profile}}/pig-pen-headless {{args}}
@@ -36,7 +40,7 @@ lint:
     {{ruff}} check tests
 
 # Everything GitHub runs on a PR. Reuses fetched deps in build/<preset>/.
-ci: fmt-check lint (ci-build-test "dev") (ci-build-test "release")
+ci: fmt-check lint (ci-build-test "dev") (ci-build-test "release") (ci-build-test "headless")
 
 [private]
 ci-build-test profile:

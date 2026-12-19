@@ -19,6 +19,7 @@ endif()
 # Pig Pen uses no C++ modules; skip the per-TU module dependency scan.
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
+option(PIGPEN_BUILD_TUI "Build the FTXUI terminal application" ON)
 option(PIGPEN_BUILD_TESTS "Build pig-pen's test suite" ON)
 option(PIGPEN_WARNINGS_AS_ERRORS "Treat warnings in pig-pen code as errors" ON)
 set(
@@ -50,6 +51,7 @@ pigpen_target(pigpen_world)
 # The runtime that needs no reflection: the turn loop, prompts, and world
 # actions. It never links scry, so a <scry/...> include here cannot compile.
 add_library(pigpen_core STATIC
+  src/core/cli_options.cpp
   src/core/episode_runner.cpp
   src/core/prompt.cpp
   src/core/prompt_render.cpp
@@ -88,6 +90,19 @@ pigpen_target(pigpen_ui)
 add_executable(pig-pen-headless src/app/headless_main.cpp)
 target_link_libraries(pig-pen-headless PRIVATE pigpen_agent)
 pigpen_target(pig-pen-headless)
+
+if(PIGPEN_BUILD_TUI)
+  add_library(pigpen_tui STATIC src/ui/tui_app.cpp)
+  target_link_libraries(
+    pigpen_tui
+    PUBLIC ftxui::screen ftxui::dom ftxui::component pigpen_ui pigpen_agent
+  )
+  pigpen_target(pigpen_tui)
+
+  add_executable(pig-pen src/app/tui_main.cpp)
+  target_link_libraries(pig-pen PRIVATE pigpen_tui)
+  pigpen_target(pig-pen)
+endif()
 
 if(PIGPEN_BUILD_TESTS)
   include(cmake/testing.cmake)

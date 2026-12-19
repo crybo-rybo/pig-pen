@@ -72,3 +72,19 @@ FetchContent_MakeAvailable(scry)
 if(NOT TARGET scry::scry)
   message(FATAL_ERROR "The selected Scry source does not provide scry::scry")
 endif()
+
+if(PIGPEN_BUILD_TUI)
+  set(FTXUI_BUILD_DOCS OFF CACHE BOOL "" FORCE)
+  set(FTXUI_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+  set(FTXUI_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+
+  FetchContent_Declare(
+    ftxui
+    GIT_REPOSITORY https://github.com/ArthurSonzogni/FTXUI.git
+    GIT_TAG v6.1.9
+    GIT_PROGRESS TRUE
+    SYSTEM
+    EXCLUDE_FROM_ALL
+  )
+  FetchContent_MakeAvailable(ftxui)
+endif()
