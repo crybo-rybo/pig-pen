@@ -48,7 +48,7 @@ CTest runs two groups of tests.
 | `tests/session_tests.cpp` | Config validation and atomic ownership of the seeded world and registered tool harness. |
 | `tests/tool_format_tests.cpp` | Human-readable formatting of decoded `look`, `move`, and `eat` tool activities for interactive transcripts. |
 | `tests/world_animation_tests.cpp` | Turning the typed activity feed into an ordered visual timeline using caller-supplied timestamps. |
-| `tests/tui_app_tests.cpp` | Offscreen FTXUI rendering and synthetic-event tests for `pigpen::ui::TuiApp` (compiled when `PIGPEN_BUILD_TUI=ON`): idle screen, 10×10 grid axes/items/fog-of-war/look & eat highlights, tab switching, guidance & settings focus safety, inline error preservation, and pending-reset application. |
+| `tests/tui_app_tests.cpp` | Offscreen FTXUI rendering and synthetic-event tests for `pigpen::ui::TuiApp` (compiled when `PIGPEN_BUILD_TUI=ON`): 10×10 grid axes/items/fog-of-war/look & eat highlights, tab switching, guidance focus safety, speed controls, and staying open after episode finish until `q`. |
 
 ### CLI tests
 
@@ -61,8 +61,9 @@ Registered in `cmake/testing.cmake`:
   to the provider, stdout, JSONL logs, exit code `0` (valid `move`), exit code
   `5` (schema-invalid calls only), `--prompts` overrides, and exit code `2` on
   bad placeholders.
-- `pigpen_headless_help` / `pigpen_tui_help`: verify `--help` exits `0`
-  (`pigpen_tui_help` is registered when `PIGPEN_BUILD_TUI=ON`).
+- `pigpen_headless_help` / `pigpen_tui_help` / `pigpen_tui_requires_model`:
+  verify `--help` exits `0` and missing `--model` is rejected (TUI checks are
+  registered when `PIGPEN_BUILD_TUI=ON`).
 - `pigpen_headless_requires_model`, `pigpen_headless_rejects_invalid_bounds`
   (`--max-tool-rounds 65`), `pigpen_headless_rejects_invalid_temperature`
   (`--temperature nan`), and `pigpen_headless_rejects_invalid_sampling_seed`

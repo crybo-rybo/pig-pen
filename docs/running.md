@@ -23,14 +23,11 @@ automatic turn prompt on every turn until the episode ends.
 ./build/dev/pig-pen --model YOUR_MODEL --turns 20 --seed 42
 ```
 
-`pig-pen` accepts the same shared flags as `pig-pen-headless` (except
-`--timeout-seconds`), and `--model` is optional:
-
-- With `--model`: creates the session, queues `--input` if given, and starts
-  playing immediately.
-- Without `--model`: opens idle so you can switch to `[3] Stats & Settings`,
-  press `e` or `Enter` to configure a model and seed, press `Esc`, and press `r`
-  to create the session (or `Space` to start playing).
+Each invocation runs one episode configured with the same CLI flags as
+`pig-pen-headless` (except `--timeout-seconds`; `--model` is required). It
+writes the JSONL metrics log to `--log-dir` (default `logs/`), stays open when
+the episode finishes so you can inspect the final score and transcript, and
+prints the summary and `log_path` after you press `q` to quit.
 
 ### Layout & controls
 
@@ -43,20 +40,17 @@ automatic turn prompt on every turn until the episode ends.
      `G`/`End` for live tail).
   2. **Event Log:** decoded `ToolActivity` feed with raw argument/result JSON
      and position transitions.
-  3. **Stats & Settings:** live score/progress/item/tool/pump diagnostics plus
-     an interactive settings form (editing session settings shows a pending
-     reset banner without mutating the running episode; animation speed applies
-     live).
-- **Hotkeys (inactive while typing in guidance or a Settings text box):**
+  3. **Stats:** live score/progress/item/tool/pump diagnostics, log file path,
+     and active CLI run configuration.
+- **Hotkeys (inactive while typing in guidance):**
   - `Space`: play / pause
-  - `s`: stop current episode
-  - `r`: reset session and apply pending settings
-  - `n`: reroll seed and reset
+  - `s`: stop episode early (stays open so you can review the score and log)
   - `g`: open inline guidance input (`Enter` queues guidance, `Esc` cancels)
+  - `+` / `-`: adjust animation playback speed (`0.5x`–`8.0x`)
   - `1`–`3` / `Tab`: switch right-pane view
-  - `e` / `Enter` (on Tab 3): focus Settings form (`Esc` leaves)
-  - `q` / `Ctrl+C`: cooperative quit (cancels an active turn and waits up to 5 s
-    so the JSONL footer is written cleanly)
+  - `j` / `k` / arrows / `PgUp` / `PgDn` / `G` / `Home`: scroll active view
+  - `q` / `Ctrl+C`: quit (immediately if finished; cooperatively cancels an
+    active turn and waits up to 5 s so the JSONL footer is written cleanly)
 
 ## Headless CLI
 
@@ -104,7 +98,7 @@ out long plans. For per-turn call budgets and round limits, see
 | Flag | Default | Description |
 |---|---|---|
 | `--base-url URL` | `http://127.0.0.1:11434/v1` | Model server endpoint. |
-| `--model NAME` | *(required in headless; optional in TUI)* | Exact model identifier sent to the server. |
+| `--model NAME` | *(required)* | Exact model identifier sent to the server. |
 | `--seed INTEGER` | `0` | World seed (controls item placement). |
 | `--turns INTEGER` | `20` | Turn budget (`1`–`10000`). |
 | `--max-tool-rounds INTEGER` | `5` | Maximum tool rounds per turn (`1`–`64`). |

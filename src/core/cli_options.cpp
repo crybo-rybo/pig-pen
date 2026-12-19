@@ -177,7 +177,7 @@ parse_cli_options(const std::span<const std::string_view> arguments,
   if (config.base_url.empty()) {
     return std::unexpected("--base-url cannot be empty");
   }
-  if (mode == CliMode::headless && config.model.empty()) {
+  if (config.model.empty()) {
     return std::unexpected("--model is required");
   }
   if (options.log_directory.empty()) {
@@ -239,15 +239,15 @@ Exit codes: 0 success, 1 runtime error, 2 invalid options, 3 timeout,
     return;
   }
 
-  output << "Usage: " << program << R"( [options]
+  output << "Usage: " << program << R"( --model NAME [options]
 
-Launch the interactive pig-pen terminal UI. If --model is given, the episode
-starts playing immediately; otherwise the UI opens idle so you can configure
-a model and press r to start.
+Run a single pig-pen episode in the interactive terminal UI. The UI stays open
+after the run finishes so you can inspect the final score, transcript, and log
+path before pressing q to quit.
 
 Options:
   --base-url URL            Model endpoint (default: http://127.0.0.1:11434/v1)
-  --model NAME              Exact model identifier sent to the server (optional)
+  --model NAME              Exact model identifier sent to the server (required)
   --seed INTEGER            Deterministic world seed (default: 0)
   --turns INTEGER           Episode turn budget, 1..10000 (default: 20)
   --max-tool-rounds INTEGER Tool rounds per turn, 1..64 (default: 5)

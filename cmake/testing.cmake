@@ -76,6 +76,11 @@ catch_discover_tests(pigpen_reflection_tests)
 add_test(NAME pigpen_headless_help COMMAND pig-pen-headless --help)
 if(PIGPEN_BUILD_TUI)
   add_test(NAME pigpen_tui_help COMMAND pig-pen --help)
+  add_test(NAME pigpen_tui_requires_model COMMAND pig-pen)
+  set_tests_properties(
+    pigpen_tui_requires_model
+    PROPERTIES PASS_REGULAR_EXPRESSION "--model is required"
+  )
 endif()
 
 # Pass only when the headless binary prints the expected diagnostic.

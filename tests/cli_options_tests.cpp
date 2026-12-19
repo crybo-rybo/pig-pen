@@ -15,7 +15,7 @@ using pigpen::core::CliMode;
 using pigpen::core::parse_cli_options;
 using pigpen::core::print_cli_usage;
 
-TEST_CASE("headless mode requires --model while TUI mode allows omitting it") {
+TEST_CASE("both headless and TUI modes require --model") {
   const std::array<std::string_view, 0> empty{};
 
   const auto headless = parse_cli_options(empty, CliMode::headless);
@@ -23,11 +23,8 @@ TEST_CASE("headless mode requires --model while TUI mode allows omitting it") {
   CHECK(headless.error() == "--model is required");
 
   const auto tui = parse_cli_options(empty, CliMode::tui);
-  REQUIRE(tui.has_value());
-  CHECK(tui->config.model.empty());
-  CHECK(tui->config.base_url == "http://127.0.0.1:11434/v1");
-  CHECK(tui->log_directory == "logs");
-  CHECK(tui->prompt_variant == "default");
+  REQUIRE_FALSE(tui);
+  CHECK(tui.error() == "--model is required");
 }
 
 TEST_CASE("parses both space-separated and inline-equals option values") {
@@ -165,5 +162,5 @@ TEST_CASE("--help succeeds without --model and usage reflects mode") {
   std::ostringstream tui_usage;
   print_cli_usage(tui_usage, "pig-pen", CliMode::tui);
   CHECK(tui_usage.str().find("--timeout-seconds") == std::string::npos);
-  CHECK(tui_usage.str().find("(optional)") != std::string::npos);
+  CHECK(tui_usage.str().find("(required)") != std::string::npos);
 }

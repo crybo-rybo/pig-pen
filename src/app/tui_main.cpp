@@ -1,11 +1,14 @@
 /// @file tui_main.cpp
-/// @brief Interactive FTXUI terminal entry point (`pig-pen`).
+/// @brief Interactive single-run FTXUI terminal entry point (`pig-pen`).
 ///
-/// Drives agent::Session::pump() and ui::WorldAnimationState strictly on the
-/// main thread via ftxui::Loop, with cooperative cancellation on q, Ctrl+C,
-/// SIGINT, and SIGTERM.
+/// Creates one CLI-configured agent::Session, drives Session::pump() and
+/// ui::WorldAnimationState strictly on the main thread via ftxui::Loop, pauses
+/// at the end of the episode so the user can inspect the score and log path,
+/// and handles cooperative cancellation on q, Ctrl+C, SIGINT, and SIGTERM.
 #include "agent/prompt_file.hpp"
+#include "agent/session.hpp"
 #include "core/cli_options.hpp"
+#include "core/episode_runner.hpp"
 #include "ui/tui_app.hpp"
 
 #include <ftxui/component/event.hpp>
@@ -14,6 +17,7 @@
 
 #include <chrono>
 #include <csignal>
+#include <iomanip>
 #include <iostream>
 #include <string_view>
 #include <thread>
@@ -60,14 +64,33 @@ int main(const int argc, char **argv) {
     options->config.prompts = std::move(*prompts);
   }
 
-  pigpen::ui::TuiApp app(*options, true);
-
-  auto screen = ftxui::ScreenInteractive::Fullscreen();
-  // Handle Ctrl+C inside TuiApp so an active episode cancels cooperatively
-  // and finalizes its JSONL footer before exiting.
-  screen.ForceHandleCtrlC(false);
+  const pigpen::agent::SessionLabels labels{
+      .prompt_variant = options->prompt_variant,
+      .prompt_file = options->prompt_file,
+  };
+  auto created = pigpen::agent::Session::create(options->config,
+                                                options->log_directory, labels);
+  if (!created) {
+    std::cerr << "startup error: " << created.error() << '\n';
+    return runtime_error_exit;
+  }
+  const auto session = std::move(*created);
+  if (options->user_input) {
+    static_cast<void>(session->queue_user_input(*options->user_input));
+  }
+  if (!session->play()) {
+    std::cerr << "startup error: episode could not enter playing state\n";
+    return runtime_error_exit;
+  }
 
   {
+    pigpen::ui::TuiApp app(session);
+
+    auto screen = ftxui::ScreenInteractive::Fullscreen();
+    // Handle Ctrl+C inside TuiApp so an active episode cancels cooperatively
+    // and finalizes its JSONL footer before exiting.
+    screen.ForceHandleCtrlC(false);
+
     ftxui::Loop loop(&screen, app.component());
 
     // Install after Loop::Loop() (which calls ScreenInteractive::Install()) so
@@ -113,6 +136,18 @@ int main(const int argc, char **argv) {
       }
     }
   }
+
+  const auto snapshot = session->runner().snapshot();
+  std::cout << "summary finish_reason="
+            << (snapshot.finish_reason
+                    ? pigpen::core::finish_reason_name(*snapshot.finish_reason)
+                    : "unfinished")
+            << " turns_used=" << snapshot.turns_used
+            << " turn_budget=" << snapshot.turn_budget
+            << " score=" << session->world().score()
+            << " tool_calls=" << session->tool_activities().size() << '\n'
+            << "log_path=" << std::quoted(session->metrics_path().string())
+            << std::endl;
 
   if (requested_termination_signal != 0) {
     return signal_exit_base + static_cast<int>(requested_termination_signal);
