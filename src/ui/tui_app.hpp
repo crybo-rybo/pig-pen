@@ -8,9 +8,9 @@
 /// tests.
 #pragma once
 
-#include "agent/metrics_writer.hpp"
 #include "agent/session.hpp"
 #include "core/episode_runner.hpp"
+#include "ui/scroll_view.hpp"
 #include "ui/world_animation.hpp"
 
 #include <ftxui/component/component.hpp>
@@ -34,7 +34,6 @@ enum class TuiTab : std::uint8_t {
 struct TuiTickResult {
   std::size_t callbacks_delivered{};
   std::size_t events_remaining{};
-  bool animating{false};
   bool redraw_needed{false};
 };
 
@@ -88,17 +87,16 @@ private:
   void close_guidance();
   void submit_guidance();
   void select_tab(TuiTab tab);
-  void scroll_active_view(int delta);
-  void jump_active_view(bool to_end);
+  [[nodiscard]] ScrollView &active_view() noexcept;
 
   [[nodiscard]] bool handle_event(ftxui::Event event);
 
-  [[nodiscard]] ftxui::Element render_root() const;
+  [[nodiscard]] ftxui::Element render_root();
   [[nodiscard]] ftxui::Element render_header() const;
-  [[nodiscard]] ftxui::Element render_right_pane() const;
-  [[nodiscard]] ftxui::Element render_transcript_tab() const;
-  [[nodiscard]] ftxui::Element render_event_log_tab() const;
-  [[nodiscard]] ftxui::Element render_stats_tab() const;
+  [[nodiscard]] ftxui::Element render_right_pane();
+  [[nodiscard]] ftxui::Element render_transcript_tab(int width) const;
+  [[nodiscard]] ftxui::Element render_event_log_tab(int width) const;
+  [[nodiscard]] ftxui::Element render_stats_tab(int width) const;
   [[nodiscard]] ftxui::Element render_footer() const;
 
   std::shared_ptr<agent::Session> session_{};
@@ -110,14 +108,9 @@ private:
   bool guidance_open_{false};
   std::string guidance_text_{};
 
-  bool transcript_follow_{true};
-  int transcript_scroll_{0};
-  mutable int last_transcript_row_count_{0};
-  bool event_follow_{true};
-  int event_scroll_{0};
-  mutable int last_event_row_count_{0};
-  int stats_scroll_{0};
-  mutable int last_stats_row_count_{0};
+  ScrollView transcript_{true};
+  ScrollView events_{true};
+  ScrollView stats_{false};
 
   // Cached change detection to avoid redundant frames when idle.
   double last_tick_seconds_{0.0};

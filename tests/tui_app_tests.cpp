@@ -6,6 +6,7 @@
 #include "agent/session.hpp"
 #include "core/config.hpp"
 #include "core/events.hpp"
+#include "ui/scroll_view.hpp"
 #include "world/world.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -250,4 +251,53 @@ TEST_CASE("TuiApp stays open after the run finishes until the user quits") {
   // Pressing q exits immediately once finished.
   static_cast<void>(root->OnEvent(ftxui::Event::Character('q')));
   CHECK(app.ready_to_exit());
+}
+
+TEST_CASE("closed guidance ignores typing and Enter") {
+  TempDirGuard temp{tui_test_log_dir()};
+  pigpen::ui::TuiApp app(make_test_session(temp.path));
+  const auto root = app.component();
+
+  send_text(root, "xyz");
+  static_cast<void>(root->OnEvent(ftxui::Event::Return));
+  CHECK(app.session()->runner().guidance().empty());
+
+  send_text(root, "xyzg");
+  REQUIRE(app.guidance_open());
+  CHECK(app.guidance_draft().empty());
+  send_text(root, "look north");
+  static_cast<void>(root->OnEvent(ftxui::Event::Return));
+  REQUIRE(app.session()->runner().guidance().size() == 1U);
+  CHECK(app.session()->runner().guidance().front().text == "look north");
+}
+
+TEST_CASE("scrolling tracks wrapped terminal rows across resize and new text") {
+  pigpen::ui::ScrollView view(true);
+  std::string message = "  abcdefghijklmnopqrstuv";
+  const auto render = [&](int width) {
+    return screen_plain_text(render_to_screen(view.render([&](int columns) {
+      return pigpen::ui::wrapped_text(message, columns);
+    }),
+                                              width, 2));
+  };
+
+  // Six text columns plus one for the scrollbar.
+  CHECK(render(7).contains("mnop"));
+  view.jump(false);
+  CHECK(render(7).contains("  abcd"));
+  view.scroll(1);
+  CHECK(render(7).starts_with("efghij"));
+  message += "wxyz12";
+  CHECK(render(7).starts_with("efghij"));
+  view.jump(true);
+  CHECK(render(7).contains("wxyz12"));
+  CHECK(render(13).contains("klmnopqrstuv"));
+}
+
+TEST_CASE("wrapping keeps both cells of a wide character on the same row") {
+  const auto screen =
+      render_to_screen(pigpen::ui::wrapped_text("abc界d", 4), 4, 2);
+  CHECK(screen_plain_text(screen).starts_with("abc "));
+  CHECK(screen.PixelAt(0, 1).character == "界");
+  CHECK(screen.PixelAt(2, 1).character == "d");
 }

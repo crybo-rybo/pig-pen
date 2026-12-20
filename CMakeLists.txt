@@ -79,20 +79,18 @@ target_compile_features(pigpen_agent PRIVATE cxx_std_26)
 
 # Front-end-agnostic presentation helpers (animation timeline and tool
 # summary formatting) shared by interactive front ends and the tests.
-add_library(
-  pigpen_ui STATIC
-    src/ui/tool_format.cpp
-    src/ui/world_animation.cpp
-)
-target_link_libraries(pigpen_ui PUBLIC pigpen_core)
-pigpen_target(pigpen_ui)
+if(PIGPEN_BUILD_TUI OR PIGPEN_BUILD_TESTS)
+  add_library(pigpen_ui STATIC src/ui/tool_format.cpp src/ui/world_animation.cpp)
+  target_link_libraries(pigpen_ui PUBLIC pigpen_core)
+  pigpen_target(pigpen_ui)
+endif()
 
 add_executable(pig-pen-headless src/app/headless_main.cpp)
 target_link_libraries(pig-pen-headless PRIVATE pigpen_agent)
 pigpen_target(pig-pen-headless)
 
 if(PIGPEN_BUILD_TUI)
-  add_library(pigpen_tui STATIC src/ui/tui_app.cpp)
+  add_library(pigpen_tui STATIC src/ui/scroll_view.cpp src/ui/tui_app.cpp)
   target_link_libraries(
     pigpen_tui
     PUBLIC ftxui::screen ftxui::dom ftxui::component pigpen_ui pigpen_agent

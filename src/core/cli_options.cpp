@@ -204,10 +204,18 @@ parse_cli_options(const int argc, const char *const *const argv,
 
 void print_cli_usage(std::ostream &output, const std::string_view program,
                      const CliMode mode) {
-  if (mode == CliMode::headless) {
-    output << "Usage: " << program << R"( --model NAME [options]
-
-Run a bounded pig-pen episode against an OpenAI-compatible model server.
+  output << "Usage: " << program << " --model NAME [options]\n\n";
+  const bool headless = mode == CliMode::headless;
+  if (headless) {
+    output << "Run a bounded pig-pen episode against an OpenAI-compatible "
+              "model server.";
+  } else {
+    output
+        << R"(Run a single pig-pen episode in the interactive terminal UI. The UI stays open
+after the run finishes so you can inspect the final score, transcript, and log
+path before pressing q to quit.)";
+  }
+  output << R"(
 
 Options:
   --base-url URL            Model endpoint (default: http://127.0.0.1:11434/v1)
@@ -221,8 +229,13 @@ Options:
   --sampling-seed INTEGER   Provider sampling seed, 0..4294967295 (default: unset)
   --reasoning-mode MODE     Reasoning mode: disabled or provider_default (default: disabled)
   --log-dir PATH            JSONL output directory (default: logs)
-  --timeout-seconds INTEGER Overall episode timeout, 1..86400 (default: 300)
-  --hidden-values           Omit item values from the system prompt
+)";
+  if (headless) {
+    output << "  --timeout-seconds INTEGER Overall episode timeout, 1..86400 "
+              "(default: 300)\n";
+  }
+  output
+      << R"(  --hidden-values           Omit item values from the system prompt
   --no-reward-feedback      Hide numeric reward and score from eat results
   --opaque-look             Report occupied cells as 'something'
   --prompts FILE            JSON prompt templates (default: the built-in text)
@@ -231,42 +244,20 @@ Options:
   --help                    Show this help and exit
 
 Values may also use --option=value. PIGPEN_API_KEY supplies an optional API key.
-
+)";
+  if (headless) {
+    output << R"(
 Exit codes: 0 success, 1 runtime error, 2 invalid options, 3 timeout,
             4 metrics error, 5 no decoded world-tool calls, 130 SIGINT,
             143 SIGTERM. Signals request graceful cancellation and log finalization.
 )";
-    return;
-  }
-
-  output << "Usage: " << program << R"( --model NAME [options]
-
-Run a single pig-pen episode in the interactive terminal UI. The UI stays open
-after the run finishes so you can inspect the final score, transcript, and log
-path before pressing q to quit.
-
-Options:
-  --base-url URL            Model endpoint (default: http://127.0.0.1:11434/v1)
-  --model NAME              Exact model identifier sent to the server (required)
-  --seed INTEGER            Deterministic world seed (default: 0)
-  --turns INTEGER           Episode turn budget, 1..10000 (default: 20)
-  --max-tool-rounds INTEGER Tool rounds per turn, 1..64 (default: 5)
-  --max-output-tokens INT   Max output tokens per request, 1..131072 (default: 2048)
-  --temperature NUMBER      Sampling temperature, 0.0..2.0 (default: 0.0)
-  --top-p NUMBER            Nucleus sampling top_p, 0.0..1.0 (default: unset)
-  --sampling-seed INTEGER   Provider sampling seed, 0..4294967295 (default: unset)
-  --reasoning-mode MODE     Reasoning mode: disabled or provider_default (default: disabled)
-  --log-dir PATH            JSONL output directory (default: logs)
-  --hidden-values           Omit item values from the system prompt
-  --no-reward-feedback      Hide numeric reward and score from eat results
-  --opaque-look             Report occupied cells as 'something'
-  --prompts FILE            JSON prompt templates (default: the built-in text)
-  --prompt-variant NAME     Label recorded in the metrics header
-  --input TEXT              Human guidance queued for the first turn
-  --help                    Show this help and exit
-
-Values may also use --option=value. PIGPEN_API_KEY supplies an optional API key.
+  } else {
+    output << R"(
+Exit codes: 0 completed or stopped by user, 1 runtime error,
+            2 invalid options or missing terminal, 4 metrics error,
+            130 SIGINT, 143 SIGTERM.
 )";
+  }
 }
 
 } // namespace pigpen::core

@@ -79,7 +79,7 @@ just build                        # configure + build dev
 just build release
 just build headless               # headless-only (no FTXUI)
 just test                         # build + ctest on dev
-just run dev --model YOUR_MODEL --turns 20 --seed 42
+just run dev --model YOUR_MODEL --turns 20 --seed 42 --input "look north"
 just run-headless dev --model YOUR_MODEL --turns 4 --seed 42
 just ci                           # format + lint + dev/release/headless builds and tests
 ```
@@ -96,8 +96,9 @@ just ci                           # format + lint + dev/release/headless builds 
 | `PIGPEN_WARNINGS_AS_ERRORS` | `ON` | Enable `-Werror` for Pig Pen sources only. |
 | `PIGPEN_SCRY_SOURCE` | *(empty)* | Deprecated alias for a local Scry checkout (kept for compatibility). |
 
-Presets set the first two options explicitly and reset them if you re-run a
-preset later.
+All presets enable tests and warnings as errors. The `headless` preset also
+disables the TUI. Disable both `PIGPEN_BUILD_TUI` and `PIGPEN_BUILD_TESTS`
+for a minimal build that skips the presentation libraries.
 
 Only `pigpen_agent` compiles with C++26 reflection; everything else builds as
 C++23 (see [Architecture](architecture.md#build-layout)). Because `pigpen_agent`

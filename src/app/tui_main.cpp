@@ -19,8 +19,10 @@
 #include <csignal>
 #include <iomanip>
 #include <iostream>
+#include <pthread.h>
 #include <string_view>
 #include <thread>
+#include <unistd.h>
 #include <utility>
 
 namespace {
@@ -29,13 +31,27 @@ using namespace std::chrono_literals;
 
 constexpr int usage_error_exit = 2;
 constexpr int runtime_error_exit = 1;
+constexpr int metrics_error_exit = 4;
 constexpr int signal_exit_base = 128;
 
-/// Async-signal-safe termination request; polled by the main pump loop.
-volatile std::sig_atomic_t requested_termination_signal = 0;
+// Block before Session or FTXUI starts any threads. The mask is inherited
+// and stays in effect even when FTXUI replaces its handlers on resume.
+// Leave the first request pending through process teardown.
+bool block_termination_signals() {
+  sigset_t signals{};
+  sigemptyset(&signals);
+  sigaddset(&signals, SIGINT);
+  sigaddset(&signals, SIGTERM);
+  return pthread_sigmask(SIG_BLOCK, &signals, nullptr) == 0;
+}
 
-extern "C" void request_termination(const int signal_number) noexcept {
-  requested_termination_signal = signal_number;
+int pending_termination_signal() {
+  sigset_t pending{};
+  sigpending(&pending);
+  if (sigismember(&pending, SIGINT) == 1) {
+    return SIGINT;
+  }
+  return sigismember(&pending, SIGTERM) == 1 ? SIGTERM : 0;
 }
 
 } // namespace
@@ -64,6 +80,16 @@ int main(const int argc, char **argv) {
     options->config.prompts = std::move(*prompts);
   }
 
+  if (!isatty(STDIN_FILENO) || !isatty(STDOUT_FILENO)) {
+    std::cerr << "pig-pen requires a terminal for input and output. "
+                 "Use pig-pen-headless for scripted runs.\n";
+    return usage_error_exit;
+  }
+  if (!block_termination_signals()) {
+    std::cerr << "runtime error: could not block SIGINT/SIGTERM\n";
+    return runtime_error_exit;
+  }
+
   const pigpen::agent::SessionLabels labels{
       .prompt_variant = options->prompt_variant,
       .prompt_file = options->prompt_file,
@@ -83,6 +109,8 @@ int main(const int argc, char **argv) {
     return runtime_error_exit;
   }
 
+  int termination_signal = 0;
+  bool unexpected_exit = false;
   {
     pigpen::ui::TuiApp app(session);
 
@@ -93,15 +121,6 @@ int main(const int argc, char **argv) {
 
     ftxui::Loop loop(&screen, app.component());
 
-    // Install after Loop::Loop() (which calls ScreenInteractive::Install()) so
-    // SIGINT and SIGTERM route into cooperative cancellation rather than
-    // abrupt teardown.
-    if (std::signal(SIGINT, request_termination) == SIG_ERR ||
-        std::signal(SIGTERM, request_termination) == SIG_ERR) {
-      std::cerr << "runtime error: could not install SIGINT/SIGTERM handlers\n";
-      return runtime_error_exit;
-    }
-
     const auto start = std::chrono::steady_clock::now();
     const auto now_seconds = [&]() {
       return std::chrono::duration<double>(std::chrono::steady_clock::now() -
@@ -109,26 +128,23 @@ int main(const int argc, char **argv) {
           .count();
     };
 
-    while (!loop.HasQuitted()) {
-      if (requested_termination_signal != 0) {
+    while (!app.ready_to_exit()) {
+      if (termination_signal == 0) {
+        termination_signal = pending_termination_signal();
+      }
+      // If FTXUI exits independently, keep pumping the session without
+      // posting any more screen events until cancellation completes.
+      unexpected_exit = loop.HasQuitted();
+      if (termination_signal != 0 || unexpected_exit) {
         app.request_quit();
       }
 
       const auto tick = app.tick(now_seconds());
-      if (app.ready_to_exit()) {
-        screen.Exit();
-        break;
-      }
-
-      if (tick.redraw_needed) {
-        screen.PostEvent(ftxui::Event::Custom);
-      }
-
-      loop.RunOnce();
-
-      if (app.ready_to_exit()) {
-        screen.Exit();
-        break;
+      if (!unexpected_exit && !app.ready_to_exit()) {
+        if (tick.redraw_needed) {
+          screen.PostEvent(ftxui::Event::Custom);
+        }
+        loop.RunOnce();
       }
 
       if (tick.callbacks_delivered == 0U && tick.events_remaining == 0U) {
@@ -149,8 +165,17 @@ int main(const int argc, char **argv) {
             << "log_path=" << std::quoted(session->metrics_path().string())
             << std::endl;
 
-  if (requested_termination_signal != 0) {
-    return signal_exit_base + static_cast<int>(requested_termination_signal);
+  if (!session->metrics_error().empty()) {
+    std::cerr << "metrics error: " << session->metrics_error() << '\n';
+    return metrics_error_exit;
+  }
+  if (termination_signal != 0) {
+    return signal_exit_base + termination_signal;
+  }
+  using enum pigpen::core::FinishReason;
+  if (unexpected_exit || !snapshot.finish_reason ||
+      snapshot.finish_reason == error || snapshot.finish_reason == cancelled) {
+    return runtime_error_exit;
   }
   return 0;
 }

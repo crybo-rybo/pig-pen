@@ -23,6 +23,9 @@ automatic turn prompt on every turn until the episode ends.
 ./build/dev/pig-pen --model YOUR_MODEL --turns 20 --seed 42
 ```
 
+The TUI requires a terminal on both stdin and stdout. Use `pig-pen-headless`
+for pipelines and redirected runs. You can still redirect `pig-pen --help`.
+
 Each invocation runs one episode configured with the same CLI flags as
 `pig-pen-headless` (except `--timeout-seconds`; `--model` is required). It
 writes the JSONL metrics log to `--log-dir` (default `logs/`), stays open when
@@ -37,7 +40,7 @@ prints the summary and `log_path` after you press `q` to quit.
 - **Right pane:** three switchable tabs (`1`/`2`/`3` or `Tab`):
   1. **Transcript:** turn-by-turn readable tool summaries, zero-tool warnings,
      and streamed model narration (`j`/`k`/arrows/`PgUp`/`PgDn` to scroll,
-     `G`/`End` for live tail).
+     `Home` for the top, `G`/`End` for the live tail).
   2. **Event Log:** decoded `ToolActivity` feed with raw argument/result JSON
      and position transitions.
   3. **Stats:** live score/progress/item/tool/pump diagnostics, log file path,
@@ -50,7 +53,18 @@ prints the summary and `log_path` after you press `q` to quit.
   - `1`–`3` / `Tab`: switch right-pane view
   - `j` / `k` / arrows / `PgUp` / `PgDn` / `G` / `Home`: scroll active view
   - `q` / `Ctrl+C`: quit (immediately if finished; cooperatively cancels an
-    active turn and waits up to 5 s so the JSONL footer is written cleanly)
+    active turn and waits up to 5 s for cancellation)
+
+Each tab remembers its scroll position. Scroll by terminal line to inspect
+long messages and wrapped JSON. Returning to the bottom resumes live updates.
+
+The TUI exits with `0` for completed runs and intentional stops, including
+`q` and keyboard `Ctrl+C`. A provider error, unexpected loop exit or
+unfinished shutdown returns `1`. Invalid options or a missing terminal return
+`2`. A metrics write failure returns `4`. External `SIGINT` and `SIGTERM`
+request cooperative cancellation and return `130` and `143` respectively.
+If cancellation exceeds the grace period, the summary reports `unfinished`
+and the logger attempts to record an incomplete `abandoned` footer.
 
 ## Headless CLI
 

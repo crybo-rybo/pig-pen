@@ -16,8 +16,8 @@ ctest --preset dev
 The test suite finishes in a few seconds. Once CMake has fetched dependencies,
 **no model server or internet access is needed**. Unit tests use fake
 transports and Scry's scripted loopback HTTP server, and the CLI integration
-tests send real Scry/libcurl traffic to a local Python stub. The only
-requirement is being able to bind to `127.0.0.1`.
+tests send real Scry/libcurl traffic to a local Python stub. Tests need to bind
+to `127.0.0.1`. Unix TUI integration tests also open a pseudoterminal.
 
 Configure also checks reflection support up front: it requires GCC 16.2+ and
 Python 3, and asks Scry to probe for the P2996/P3394 reflection features Pig
@@ -54,6 +54,12 @@ CTest runs two groups of tests.
 
 Registered in `cmake/testing.cmake`:
 
+- `pigpen_tui_integration` (`tests/tui_integration_tests.py`, Unix with the TUI
+  enabled) drives the fullscreen binary in a pseudoterminal. It checks input
+  isolation, multi-turn guidance and tools, scrolling through a long response,
+  wrapped JSON, redirected streams, provider errors, keyboard cancellation,
+  external signals and suspension/resume. On Linux it limits the log file size
+  to exercise a metrics write failure.
 - `pigpen_headless_integration` (`tests/headless_integration_tests.py`): runs
   `pig-pen-headless` against a loopback OpenAI-compatible stub over real
   Scry/libcurl, checking CLI flag forwarding (`--sampling-seed`,

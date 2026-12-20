@@ -146,7 +146,8 @@ Scry owns its background I/O worker, while all application callbacks and tools
 run exclusively on the pump thread—the caller never blocks waiting for HTTP.
 Cancellation is cooperative for the same reason: `stop()` requests transport
 cancellation, and the episode only finishes once the terminal callback arrives
-so the JSONL footer is always written before exit.
+so the JSONL footer can be written before exit. If cancellation exceeds the
+front end’s grace period, session teardown attempts an incomplete footer.
 
 ## `src/ui` — presentation helpers and FTXUI TUI
 
@@ -158,7 +159,9 @@ and `tests/tool_format_tests.cpp` test them directly. `pigpen_ui` compiles
 `WorldAnimationState` and `tool_format` and links only `pigpen_core`.
 
 When `PIGPEN_BUILD_TUI` is `ON`, `pigpen_tui` compiles `ui::TuiApp`
-(`src/ui/tui_app.{hpp,cpp}`) against FTXUI, `pigpen_ui`, and `pigpen_agent`.
+and `ui::ScrollView` against FTXUI, `pigpen_ui`, and `pigpen_agent`.
+The transcript merges the ordered transcript and activity feeds in linear
+time. Each tab uses its own scroll position measured in terminal rows.
 Because `TuiApp` exposes its root `ftxui::Component` and takes monotonic
 timestamps in `tick()`, `tests/tui_app_tests.cpp` tests rendering and keyboard
 interactions headlessly with `ftxui::Screen::Create(...)` and synthetic
@@ -168,7 +171,9 @@ interactions headlessly with `ftxui::Screen::Create(...)` and synthetic
 
 - `tui_main.cpp`: CLI parsing (`CliMode::tui`), `ftxui::Loop` pump driver, and
   `SIGINT`/`SIGTERM`/`Ctrl+C` cooperative shutdown (5 s grace timeout) for
-  `pig-pen`.
+  `pig-pen`. The process blocks termination signals before starting worker
+  threads. The main loop checks pending signals even after FTXUI reinstalls
+  its handlers on resume.
 - `headless_main.cpp`: CLI parsing (`CliMode::headless`), `SIGINT`/`SIGTERM`
   handling (setting only a `volatile sig_atomic_t`), incremental stdout
   printing, and the exit-code policy in [Running Pig Pen](running.md#exit-codes).
@@ -185,8 +190,8 @@ boundary:
 | `pigpen_world` | C++23 | `src/world` |
 | `pigpen_core` | C++23 | `src/core` |
 | `pigpen_agent` | C++26 + `-freflection` | `src/agent` |
-| `pigpen_ui` | C++23 | `tool_format.cpp`, `world_animation.cpp` (links only `pigpen_core`) |
-| `pigpen_tui` | C++23 | `tui_app.cpp` (built when `PIGPEN_BUILD_TUI=ON`; links FTXUI, `pigpen_ui`, `pigpen_agent`) |
+| `pigpen_ui` | C++23 | `tool_format.cpp`, `world_animation.cpp` (built for TUI or tests, links only `pigpen_core`) |
+| `pigpen_tui` | C++23 | `tui_app.cpp`, `scroll_view.cpp` (built when `PIGPEN_BUILD_TUI=ON`; links FTXUI, `pigpen_ui`, `pigpen_agent`) |
 | `pig-pen` | C++23 | `src/app/tui_main.cpp` (built when `PIGPEN_BUILD_TUI=ON`) |
 | `pig-pen-headless` | C++23 | `src/app/headless_main.cpp` (never links FTXUI) |
 

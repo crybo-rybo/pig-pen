@@ -20,7 +20,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <set>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -156,8 +155,9 @@ TuiApp::TuiApp(std::shared_ptr<agent::Session> session)
   opt.on_change = [this] { dirty_frame_ = true; };
   guidance_input_ = ftxui::Input(opt);
 
-  const auto rendered =
-      ftxui::Renderer(guidance_input_, [this] { return render_root(); });
+  // Route input explicitly in handle_event. A Renderer child would receive
+  // unhandled keys even when the guidance field is hidden.
+  const auto rendered = ftxui::Renderer([this] { return render_root(); });
   root_ = ftxui::CatchEvent(rendered, [this](ftxui::Event event) {
     return handle_event(std::move(event));
   });
@@ -216,52 +216,16 @@ void TuiApp::select_tab(const TuiTab tab) {
   dirty_frame_ = true;
 }
 
-void TuiApp::scroll_active_view(const int delta) {
-  const auto scroll_feed = [&](bool &follow, int &scroll_index,
-                               const int row_count) {
-    const int max_row = std::max(0, row_count - 1);
-    if (delta < 0) {
-      if (follow) {
-        follow = false;
-        scroll_index = std::max(0, max_row + delta);
-      } else {
-        scroll_index = std::max(0, std::min(scroll_index, max_row) + delta);
-      }
-    } else if (delta > 0 && !follow) {
-      scroll_index = std::min(max_row, scroll_index + delta);
-      if (scroll_index >= max_row) {
-        follow = true;
-      }
-    }
-  };
-
-  if (active_tab_ == TuiTab::transcript) {
-    scroll_feed(transcript_follow_, transcript_scroll_,
-                last_transcript_row_count_);
-  } else if (active_tab_ == TuiTab::event_log) {
-    scroll_feed(event_follow_, event_scroll_, last_event_row_count_);
-  } else {
-    const int max_row = std::max(0, last_stats_row_count_ - 1);
-    stats_scroll_ = std::clamp(stats_scroll_ + delta, 0, max_row);
+ScrollView &TuiApp::active_view() noexcept {
+  switch (active_tab_) {
+  case TuiTab::transcript:
+    return transcript_;
+  case TuiTab::event_log:
+    return events_;
+  case TuiTab::stats:
+    return stats_;
   }
-  dirty_frame_ = true;
-}
-
-void TuiApp::jump_active_view(const bool to_end) {
-  if (active_tab_ == TuiTab::transcript) {
-    transcript_follow_ = to_end;
-    if (!to_end) {
-      transcript_scroll_ = 0;
-    }
-  } else if (active_tab_ == TuiTab::event_log) {
-    event_follow_ = to_end;
-    if (!to_end) {
-      event_scroll_ = 0;
-    }
-  } else {
-    stats_scroll_ = to_end ? std::max(0, last_stats_row_count_ - 1) : 0;
-  }
-  dirty_frame_ = true;
+  std::unreachable();
 }
 
 void TuiApp::request_quit() {
@@ -296,7 +260,6 @@ TuiTickResult TuiApp::tick(const double now_seconds) {
   const auto was_animating = animation_.queued_action_count() > 0U;
   animation_.update(activities, session_->world().position(), now_seconds);
   const auto is_animating = animation_.queued_action_count() > 0U;
-  result.animating = is_animating;
 
   const auto snap = session_->runner().snapshot();
   if (snap.state == core::RunState::finished && guidance_open_) {
@@ -398,34 +361,34 @@ bool TuiApp::handle_event(ftxui::Event event) {
   }
   if (event == ftxui::Event::Character('j') ||
       event == ftxui::Event::ArrowDown) {
-    scroll_active_view(+1);
+    active_view().scroll(+1);
     return true;
   }
   if (event == ftxui::Event::Character('k') || event == ftxui::Event::ArrowUp) {
-    scroll_active_view(-1);
+    active_view().scroll(-1);
     return true;
   }
   if (event == ftxui::Event::PageDown) {
-    scroll_active_view(+10);
+    active_view().scroll(+10);
     return true;
   }
   if (event == ftxui::Event::PageUp) {
-    scroll_active_view(-10);
+    active_view().scroll(-10);
     return true;
   }
   if (event == ftxui::Event::Character('G') || event == ftxui::Event::End) {
-    jump_active_view(true);
+    active_view().jump(true);
     return true;
   }
   if (event == ftxui::Event::Home) {
-    jump_active_view(false);
+    active_view().jump(false);
     return true;
   }
 
   return false;
 }
 
-ftxui::Element TuiApp::render_root() const {
+ftxui::Element TuiApp::render_root() {
   using namespace ftxui;
 
   auto body = hbox({
@@ -643,7 +606,7 @@ ftxui::Element TuiApp::render_world_pane() const {
   return vbox(std::move(rows));
 }
 
-ftxui::Element TuiApp::render_right_pane() const {
+ftxui::Element TuiApp::render_right_pane() {
   using namespace ftxui;
 
   const auto tab_badge = [this](const TuiTab tab, const std::string &label) {
@@ -660,28 +623,24 @@ ftxui::Element TuiApp::render_right_pane() const {
       tab_badge(TuiTab::stats, "[3] Stats"),           filler(),
   };
 
-  if (active_tab_ == TuiTab::transcript) {
+  auto &view = active_view();
+  if (active_tab_ != TuiTab::stats) {
     header_items.push_back(
-        text(transcript_follow_ ? "[LIVE] " : "[SCROLL] ") |
-        color(transcript_follow_ ? Color::GreenLight : Color::YellowLight));
-  } else if (active_tab_ == TuiTab::event_log) {
-    header_items.push_back(
-        text(event_follow_ ? "[LIVE] " : "[SCROLL] ") |
-        color(event_follow_ ? Color::GreenLight : Color::YellowLight));
+        text(view.following() ? "[LIVE] " : "[SCROLL] ") |
+        color(view.following() ? Color::GreenLight : Color::YellowLight));
   }
 
-  Element content;
-  switch (active_tab_) {
-  case TuiTab::transcript:
-    content = render_transcript_tab();
-    break;
-  case TuiTab::event_log:
-    content = render_event_log_tab();
-    break;
-  case TuiTab::stats:
-    content = render_stats_tab();
-    break;
-  }
+  auto content = view.render([this, tab = active_tab_](const int width) {
+    switch (tab) {
+    case TuiTab::transcript:
+      return render_transcript_tab(width);
+    case TuiTab::event_log:
+      return render_event_log_tab(width);
+    case TuiTab::stats:
+      return render_stats_tab(width);
+    }
+    std::unreachable();
+  });
 
   return vbox({
       hbox(std::move(header_items)),
@@ -690,107 +649,74 @@ ftxui::Element TuiApp::render_right_pane() const {
   });
 }
 
-ftxui::Element TuiApp::render_transcript_tab() const {
+ftxui::Element TuiApp::render_transcript_tab(const int width) const {
   using namespace ftxui;
 
   const auto &transcript = session_->runner().transcript();
   const auto &activities = session_->tool_activities();
   const auto snap = session_->runner().snapshot();
 
-  std::set<std::uint32_t> turns;
-  for (const auto &entry : transcript) {
-    turns.insert(entry.turn);
-  }
-  for (const auto &activity : activities) {
-    turns.insert(static_cast<std::uint32_t>(activity.turn));
-  }
-
   Elements rows;
-  if (turns.empty()) {
+  if (transcript.empty()) {
     rows.push_back(text(" Waiting for first turn...") | dim);
-  } else {
-    for (const std::uint32_t turn : turns) {
-      if (turn > 0U) {
-        rows.push_back(hbox({
-            text(" ── Turn " + std::to_string(turn) + " ") | bold |
-                color(Color::CyanLight),
-            separatorLight() | flex | dim,
-        }));
-      }
+  }
 
-      for (const auto &entry : transcript) {
-        if (entry.turn == turn &&
-            entry.role == core::TranscriptRole::guidance) {
-          rows.push_back(hbox({
-              text("  Guide: ") | bold | color(Color::YellowLight),
-              paragraph(entry.text) | color(Color::YellowLight),
-          }));
-        }
-      }
-
-      std::size_t turn_tool_count = 0U;
-      for (const auto &activity : activities) {
-        if (activity.turn != turn) {
-          continue;
-        }
-        ++turn_tool_count;
-        const auto summary = summarize_tool_activity(activity);
-        rows.push_back(hbox({
-            text(summary.ok ? "  [ok]   " : "  [fail] ") | bold |
-                color(summary.ok ? Color::GreenLight : Color::RedLight),
-            text(summary.action) | bold,
-            text(" -> ") | dim,
-            text(summary.detail) |
-                color(summary.ok ? Color::White : Color::RedLight),
-        }));
-      }
-
-      const bool turn_completed =
-          turn > 0U && turn <= snap.turns_used &&
-          !(snap.turn_in_flight && turn == snap.turns_used + 1U);
-      if (turn_completed && turn_tool_count == 0U) {
-        rows.push_back(text("  ! Zero decoded world-tool calls this turn") |
-                       bold | color(Color::YellowLight));
-      }
-
-      for (const auto &entry : transcript) {
-        if (entry.turn != turn) {
-          continue;
-        }
-        if (entry.role == core::TranscriptRole::assistant) {
-          if (!entry.text.empty()) {
-            rows.push_back(hbox({
-                text("  "),
-                paragraph(entry.text) | color(Color::White),
-            }));
-          } else if (snap.turn_in_flight && turn == snap.turns_used + 1U) {
-            rows.push_back(text("  (thinking...)") | dim);
-          }
-        } else if (entry.role == core::TranscriptRole::error) {
-          rows.push_back(hbox({
-              text("  Error: ") | bold | color(Color::RedLight),
-              paragraph(entry.text) | color(Color::RedLight),
-          }));
-        }
-      }
-      rows.push_back(text(""));
+  // Each dispatched turn starts a transcript group before any tool callback
+  // can arrive. Merge the two ordered feeds, visiting each activity once.
+  auto activity = activities.begin();
+  for (auto entry = transcript.begin(); entry != transcript.end();) {
+    const auto turn = entry->turn;
+    if (turn > 0U) {
+      rows.push_back(hbox({
+          text(" ── Turn " + std::to_string(turn) + " ") | bold |
+              color(Color::CyanLight),
+          separatorLight() | flex | dim,
+      }));
     }
-  }
 
-  last_transcript_row_count_ = static_cast<int>(rows.size());
-  if (!rows.empty()) {
-    const int last_index = static_cast<int>(rows.size()) - 1;
-    const int focus_index = transcript_follow_
-                                ? last_index
-                                : std::clamp(transcript_scroll_, 0, last_index);
-    rows[static_cast<std::size_t>(focus_index)] =
-        std::move(rows[static_cast<std::size_t>(focus_index)]) | focus;
-  }
+    const auto begin = entry;
+    while (entry != transcript.end() && entry->turn == turn) {
+      if (entry->role == core::TranscriptRole::guidance) {
+        rows.push_back(wrapped_text("  Guide: " + entry->text, width) |
+                       color(Color::YellowLight));
+      }
+      ++entry;
+    }
 
-  return vbox(std::move(rows)) | vscroll_indicator | yframe | flex;
+    if (turn > 0U && turn <= snap.turns_used &&
+        (activity == activities.end() || activity->turn != turn)) {
+      rows.push_back(
+          wrapped_text("  ! Zero decoded world-tool calls this turn", width) |
+          bold | color(Color::YellowLight));
+    }
+    while (activity != activities.end() && activity->turn == turn) {
+      const bool ok = activity->succeeded();
+      rows.push_back(wrapped_text((ok ? "  [ok]   " : "  [fail] ") +
+                                      format_tool_summary_line(*activity),
+                                  width) |
+                     color(ok ? Color::GreenLight : Color::RedLight));
+      ++activity;
+    }
+
+    for (auto item = begin; item != entry; ++item) {
+      if (item->role == core::TranscriptRole::assistant) {
+        if (!item->text.empty()) {
+          rows.push_back(wrapped_text("  " + item->text, width) |
+                         color(Color::White));
+        } else if (snap.turn_in_flight && turn == snap.turns_used + 1U) {
+          rows.push_back(text("  (thinking...)") | dim);
+        }
+      } else if (item->role == core::TranscriptRole::error) {
+        rows.push_back(wrapped_text("  Error: " + item->text, width) |
+                       color(Color::RedLight));
+      }
+    }
+    rows.push_back(text(""));
+  }
+  return vbox(std::move(rows));
 }
 
-ftxui::Element TuiApp::render_event_log_tab() const {
+ftxui::Element TuiApp::render_event_log_tab(const int width) const {
   using namespace ftxui;
 
   if (session_->tool_activities().empty()) {
@@ -807,32 +733,23 @@ ftxui::Element TuiApp::render_event_log_tab() const {
         std::to_string(activity.before.y) + ")->(" +
         std::to_string(activity.after.x) + "," +
         std::to_string(activity.after.y) + ")";
-    rows.push_back(hbox({
-        text(header) | bold |
-            color(activity.succeeded() ? Color::GreenLight : Color::RedLight),
-        text("  [" + std::string{core::tool_outcome_name(activity.outcome)} +
-             "]") |
-            dim,
-    }));
-    rows.push_back(text("   args:   " + activity.arguments_json) |
-                   color(Color::GrayLight));
-    rows.push_back(text("   result: " + activity.result_json) |
+    rows.push_back(
+        wrapped_text(
+            header + "  [" +
+                std::string{core::tool_outcome_name(activity.outcome)} + "]",
+            width) |
+        bold |
+        color(activity.succeeded() ? Color::GreenLight : Color::RedLight));
+    rows.push_back(
+        wrapped_text("   args:   " + activity.arguments_json, width) |
+        color(Color::GrayLight));
+    rows.push_back(wrapped_text("   result: " + activity.result_json, width) |
                    color(Color::GrayLight));
   }
-
-  last_event_row_count_ = static_cast<int>(rows.size());
-  if (!rows.empty()) {
-    const int last_index = static_cast<int>(rows.size()) - 1;
-    const int focus_index =
-        event_follow_ ? last_index : std::clamp(event_scroll_, 0, last_index);
-    rows[static_cast<std::size_t>(focus_index)] =
-        std::move(rows[static_cast<std::size_t>(focus_index)]) | focus;
-  }
-
-  return vbox(std::move(rows)) | vscroll_indicator | yframe | flex;
+  return vbox(std::move(rows));
 }
 
-ftxui::Element TuiApp::render_stats_tab() const {
+ftxui::Element TuiApp::render_stats_tab(const int width) const {
   using namespace ftxui;
 
   const auto &world = session_->world();
@@ -876,6 +793,9 @@ ftxui::Element TuiApp::render_stats_tab() const {
           ? (std::to_string(snap.last_turn_latency.count()) + " ms")
           : "--";
 
+  const auto line = [width](const std::string &value) {
+    return wrapped_text(value, width);
+  };
   Elements rows;
   rows.push_back(text(" Run Stats") | bold | color(Color::CyanLight));
   rows.push_back(hbox({
@@ -886,23 +806,23 @@ ftxui::Element TuiApp::render_stats_tab() const {
            std::to_string(snap.turn_budget) + " "),
       gauge(std::clamp(progress, 0.0F, 1.0F)) | size(WIDTH, EQUAL, 16) |
           color(Color::CyanLight),
-      text("   Latency: " + latency_str + "   Status: " + status_str),
   }));
-  rows.push_back(text(
+  rows.push_back(line(" Latency: " + latency_str + "   Status: " + status_str));
+  rows.push_back(line(
       " Eaten: berry=" +
       std::to_string(world.eaten_count(world::ItemType::berry)) + "  apple=" +
       std::to_string(world.eaten_count(world::ItemType::apple)) + "  truffle=" +
       std::to_string(world.eaten_count(world::ItemType::truffle)) +
       "  toadstool=" +
       std::to_string(world.eaten_count(world::ItemType::toadstool))));
-  rows.push_back(text(" Tools: look=" + std::to_string(look_count) +
+  rows.push_back(line(" Tools: look=" + std::to_string(look_count) +
                       "  move=" + std::to_string(move_count) +
                       "  eat=" + std::to_string(eat_count) +
                       " (ok=" + std::to_string(eat_ok) +
                       " fail=" + std::to_string(eat_fail) + ")"));
-  rows.push_back(text(" Log:   " + session_->metrics_path().string()) | dim);
+  rows.push_back(line(" Log:   " + session_->metrics_path().string()) | dim);
   rows.push_back(
-      text(
+      line(
           " Pump:  cb=" + std::to_string(last_pump_stats_.callbacks_delivered) +
           " rem=" + std::to_string(last_pump_stats_.events_remaining) +
           "  Anim queue: " + std::to_string(animation_.queued_action_count()) +
@@ -910,15 +830,15 @@ ftxui::Element TuiApp::render_stats_tab() const {
       dim);
 
   rows.push_back(separator());
-  rows.push_back(text(" Run Config (CLI)") | bold | color(Color::CyanLight));
-  rows.push_back(text(" Base URL:  " + config.base_url));
-  rows.push_back(text(" Model:     " + config.model));
+  rows.push_back(line(" Run Config (CLI)") | bold | color(Color::CyanLight));
+  rows.push_back(line(" Base URL:  " + config.base_url));
+  rows.push_back(line(" Model:     " + config.model));
   rows.push_back(
-      text(" Seed:      " + std::to_string(config.seed) +
+      line(" Seed:      " + std::to_string(config.seed) +
            "   Turns: " + std::to_string(config.turn_budget) +
            "   Max rounds: " + std::to_string(config.max_tool_rounds) +
            "   Max tokens: " + std::to_string(config.max_output_tokens)));
-  rows.push_back(text(
+  rows.push_back(line(
       " Sampling:  temp=" + format_double_compact(config.temperature) +
       "  top_p=" +
       (config.top_p ? format_double_compact(*config.top_p) : "unset") +
@@ -937,17 +857,9 @@ ftxui::Element TuiApp::render_stats_tab() const {
   if (config.opaque_look) {
     flags += "opaque-look ";
   }
-  rows.push_back(text(" Flags:     " + (flags.empty() ? "default" : flags)));
+  rows.push_back(line(" Flags:     " + (flags.empty() ? "default" : flags)));
 
-  last_stats_row_count_ = static_cast<int>(rows.size());
-  if (!rows.empty()) {
-    const int last_index = static_cast<int>(rows.size()) - 1;
-    const int clamped = std::clamp(stats_scroll_, 0, last_index);
-    rows[static_cast<std::size_t>(clamped)] =
-        std::move(rows[static_cast<std::size_t>(clamped)]) | focus;
-  }
-
-  return vbox(std::move(rows)) | vscroll_indicator | yframe | flex;
+  return vbox(std::move(rows));
 }
 
 ftxui::Element TuiApp::render_footer() const {

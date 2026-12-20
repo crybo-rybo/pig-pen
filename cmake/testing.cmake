@@ -75,6 +75,16 @@ catch_discover_tests(pigpen_reflection_tests)
 
 add_test(NAME pigpen_headless_help COMMAND pig-pen-headless --help)
 if(PIGPEN_BUILD_TUI)
+  if(UNIX)
+    add_test(
+      NAME pigpen_tui_integration
+      COMMAND
+        "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/tui_integration_tests.py"
+        "$<TARGET_FILE:pig-pen>"
+    )
+    set_tests_properties(pigpen_tui_integration PROPERTIES TIMEOUT 60)
+  endif()
   add_test(NAME pigpen_tui_help COMMAND pig-pen --help)
   add_test(NAME pigpen_tui_requires_model COMMAND pig-pen)
   set_tests_properties(
