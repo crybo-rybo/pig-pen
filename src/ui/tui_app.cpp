@@ -1,5 +1,5 @@
 /// @file tui_app.cpp
-/// @brief Implements the single-run FTXUI terminal user interface for Pig Pen.
+/// @brief Implements the FTXUI terminal user interface for Pig Pen.
 #include "ui/tui_app.hpp"
 
 #include "core/config.hpp"
@@ -132,20 +132,15 @@ count_observed_cells(const world::World &world) noexcept {
 
 } // namespace
 
-TuiApp::TuiApp(std::shared_ptr<agent::Session> session)
-    : session_(std::move(session)) {
+TuiApp::TuiApp(std::shared_ptr<agent::Session> session,
+               SessionFactory restart_session)
+    : session_(std::move(session)),
+      restart_session_(std::move(restart_session)) {
   if (!session_) {
     throw std::invalid_argument("TuiApp requires a non-null Session");
   }
 
-  animation_.reset(session_->world().position());
-  animation_.set_speed(anim_speed_values[anim_speed_index_]);
-
-  const auto snap = session_->runner().snapshot();
-  last_run_state_ = snap.state;
-  last_turn_in_flight_ = snap.turn_in_flight;
-  last_activity_count_ = session_->tool_activities().size();
-  last_transcript_count_ = session_->runner().transcript().size();
+  sync_session_state();
 
   ftxui::InputOption opt;
   opt.content = &guidance_text_;
@@ -161,6 +156,22 @@ TuiApp::TuiApp(std::shared_ptr<agent::Session> session)
   root_ = ftxui::CatchEvent(rendered, [this](ftxui::Event event) {
     return handle_event(std::move(event));
   });
+}
+
+void TuiApp::sync_session_state() {
+  animation_.reset(session_->world().position());
+  animation_.set_speed(anim_speed_values[anim_speed_index_]);
+  last_pump_stats_ = {};
+
+  const auto snap = session_->runner().snapshot();
+  const auto &transcript = session_->runner().transcript();
+  last_run_state_ = snap.state;
+  last_turn_in_flight_ = snap.turn_in_flight;
+  last_activity_count_ = session_->tool_activities().size();
+  last_transcript_count_ = transcript.size();
+  last_assistant_length_ =
+      transcript.empty() ? 0U : transcript.back().text.size();
+  dirty_frame_ = true;
 }
 
 void TuiApp::toggle_play_pause() {
@@ -180,6 +191,33 @@ void TuiApp::stop_episode() {
     static_cast<void>(session_->stop());
     dirty_frame_ = true;
   }
+}
+
+void TuiApp::restart_episode() {
+  if (!restart_session_ || quitting_ ||
+      session_->runner().snapshot().state != core::RunState::finished) {
+    return;
+  }
+  auto created = restart_session_();
+  if (!created) {
+    restart_error_ = std::move(created.error());
+    dirty_frame_ = true;
+    return;
+  }
+  if (!*created) {
+    restart_error_ = "restart factory returned a null session";
+    dirty_frame_ = true;
+    return;
+  }
+
+  restart_error_.clear();
+  guidance_open_ = false;
+  guidance_text_.clear();
+  transcript_ = ScrollView{true};
+  events_ = ScrollView{true};
+  stats_ = ScrollView{false};
+  session_ = std::move(*created);
+  sync_session_state();
 }
 
 void TuiApp::step_anim_speed(const int delta) {
@@ -318,6 +356,10 @@ bool TuiApp::handle_event(ftxui::Event event) {
 
   if (event == ftxui::Event::Character('q')) {
     request_quit();
+    return true;
+  }
+  if (event == ftxui::Event::Character('r')) {
+    restart_episode();
     return true;
   }
   if (event == ftxui::Event::Character(' ')) {
@@ -480,14 +522,21 @@ ftxui::Element TuiApp::render_header() const {
             : (snap.finish_reason == core::FinishReason::objective_complete
                    ? Color::GreenLight
                    : Color::CyanLight);
+    const std::string action_hint = restart_session_
+                                        ? " — press r to restart or q to quit"
+                                        : " — press q to quit";
     lines.push_back(text(" Run finished (" + reason + ") — final score: " +
-                         format_signed_int(score) + " — press q to quit") |
+                         format_signed_int(score) + action_hint) |
                     bold | color(banner_color));
     lines.push_back(text(" Log: " + session_->metrics_path().string()) | dim);
   }
   if (!session_->metrics_error().empty()) {
     lines.push_back(text(" Metrics error: " + session_->metrics_error()) |
                     bold | color(Color::RedLight));
+  }
+  if (!restart_error_.empty()) {
+    lines.push_back(text(" Restart error: " + restart_error_) | bold |
+                    color(Color::RedLight));
   }
 
   return vbox(std::move(lines));
@@ -875,9 +924,11 @@ ftxui::Element TuiApp::render_footer() const {
 
   const auto snap = session_->runner().snapshot();
   if (snap.state == core::RunState::finished) {
+    const std::string prefix =
+        restart_session_ ? " [r] restart  [q] quit" : " [q] quit";
     return hbox({
-        text(" [q] quit  [1-3/Tab] views  [j/k/PgUp/PgDn/G] scroll  [+/-] "
-             "speed:") |
+        text(prefix +
+             "  [1-3/Tab] views  [j/k/PgUp/PgDn/G] scroll  [+/-] speed:") |
             dim,
         text(" " + std::string{anim_speed_labels[anim_speed_index_]}) |
             color(Color::CyanLight),

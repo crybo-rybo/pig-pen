@@ -26,11 +26,12 @@ automatic turn prompt on every turn until the episode ends.
 The TUI requires a terminal on both stdin and stdout. Use `pig-pen-headless`
 for pipelines and redirected runs. You can still redirect `pig-pen --help`.
 
-Each invocation runs one episode configured with the same CLI flags as
+Each invocation runs an episode configured with the same CLI flags as
 `pig-pen-headless` (except `--timeout-seconds`; `--model` is required). It
-writes the JSONL metrics log to `--log-dir` (default `logs/`), stays open when
-the episode finishes so you can inspect the final score and transcript, and
-prints the summary and `log_path` after you press `q` to quit.
+writes a JSONL metrics log to `--log-dir` (default `logs/`), stays open when
+the episode finishes so you can inspect the final score and transcript, lets
+you press `r` to restart with a fresh `Session` and new log file, and prints
+the final run's summary and `log_path` after you press `q` to quit.
 
 ### Layout & controls
 
@@ -48,6 +49,7 @@ prints the summary and `log_path` after you press `q` to quit.
 - **Hotkeys (inactive while typing in guidance):**
   - `Space`: play / pause
   - `s`: stop episode early (stays open so you can review the score and log)
+  - `r`: restart with a fresh episode once the current run has finished
   - `g`: open inline guidance input (`Enter` queues guidance, `Esc` cancels)
   - `+` / `-`: adjust animation playback speed (`0.5x`–`8.0x`)
   - `1`–`3` / `Tab`: switch right-pane view
