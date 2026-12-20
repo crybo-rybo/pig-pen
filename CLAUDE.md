@@ -4,9 +4,9 @@ Guidance for working with code in this repository.
 
 Pig Pen drops a locally hosted LLM into a deterministic 10×10 grid world where
 it can only perceive and act through three tools (`look`, `move`, `eat`),
-registered via [Scry](https://github.com/crybo-rybo/scry). The headless CLI
-(`pig-pen-headless`) drives the shared world, prompts, tools, episode runner,
-and JSONL logger.
+registered via [Scry](https://github.com/crybo-rybo/scry). Both the interactive
+FTXUI terminal UI (`pig-pen`) and the headless CLI (`pig-pen-headless`) drive
+the same world, prompts, tools, episode runner, and JSONL logger.
 
 Detailed reference docs live in `docs/`—check them before re-deriving details:
 
@@ -27,16 +27,17 @@ clones pinned dependencies and needs network access.
 just build                 # cmake --preset dev + build (Debug)
 just test                  # build, then ctest --preset dev
 just build release         # Release preset
+just build headless        # Headless-only preset (PIGPEN_BUILD_TUI=OFF)
+just run dev --model NAME --turns 20 --seed 42
 just run-headless dev --model NAME --turns 4 --seed 42
-just ci                    # all GitHub PR checks: fmt-check + lint + dev/release builds & tests
+just ci                    # all GitHub PR checks: fmt-check + lint + dev/release/headless builds & tests
 just fmt                   # clang-format C++ + ruff format Python tests
 just fmt-check             # CI format check
 just lint                  # ruff check Python tests
 ```
 
-> **Note:** `run-headless` takes the preset as the **first** positional
-> argument. Running `just run-headless --model X` treats `--model` as the preset
-> name.
+> **Note:** `run` and `run-headless` take the preset as the **first** positional
+> argument. Running `just run --model X` treats `--model` as the preset name.
 
 Run individual tests:
 
@@ -80,8 +81,8 @@ Preserve these invariants:
   - `WorldTools` never touches JSON; protocol failures (unknown tool,
     undecodable arguments) stay in Scry and never reach `WorldTools`.
   - Everything else is C++23: `pigpen_world`, `pigpen_core` (`src/core`,
-    namespace `pigpen::core`), `pigpen_ui`, `pig-pen-headless`, and
-    `pigpen_tests`.
+    namespace `pigpen::core`), `pigpen_ui`, `pigpen_tui`, `pig-pen`,
+    `pig-pen-headless`, and `pigpen_tests`.
   - `pigpen_agent` links Scry and enables C++26 privately so neither propagates
     to dependents. `pigpen_core` never links Scry (`<scry/...>` won't compile
     there).
@@ -89,9 +90,11 @@ Preserve these invariants:
     shape/codec boilerplate, and keep public `src/agent` headers
     C++23-parseable.
 - **Callbacks run on the pump thread.** Scry owns its I/O worker; front ends
-  drive `Session::pump()` from their own loop (1 ms idle sleep in the CLI).
-  Cancellation is cooperative: episodes finish only when the terminal callback
-  arrives, guaranteeing the JSONL footer is written even on `SIGINT` or timeout.
+  drive `Session::pump()` from their own loop (`ftxui::Loop` with ~16 ms idle
+  sleep in `pig-pen`, 1 ms idle sleep in `pig-pen-headless`). Cancellation is
+  cooperative: episodes finish only when the terminal callback arrives,
+  guaranteeing the JSONL footer is written even on `q`/`Ctrl+C`/`SIGINT`/
+  `SIGTERM` or timeout.
 - **Two test seams:** `ITurnTransport` lets a scripted transport drive
   `EpisodeRunner`, and `WorldTools` works directly on world values and plain
   response types. Keep new agent-layer code testable through one of these seams.

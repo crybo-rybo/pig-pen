@@ -17,6 +17,55 @@ The model plays autonomously—you don't have to chat with it to keep it moving.
 The system prompt explains the pen and tools, and Pig Pen sends a short
 automatic turn prompt on every turn until the episode ends.
 
+## Interactive TUI (`pig-pen`)
+
+```sh
+./build/dev/pig-pen --model YOUR_MODEL --turns 20 --seed 42
+```
+
+The TUI requires a terminal on both stdin and stdout. Use `pig-pen-headless`
+for pipelines and redirected runs. You can still redirect `pig-pen --help`.
+
+Each invocation runs one episode configured with the same CLI flags as
+`pig-pen-headless` (except `--timeout-seconds`; `--model` is required). It
+writes the JSONL metrics log to `--log-dir` (default `logs/`), stays open when
+the episode finishes so you can inspect the final score and transcript, and
+prints the summary and `log_path` after you press `q` to quit.
+
+### Layout & controls
+
+- **Left pane:** live 10×10 grid (`(0,0)` at south-west) with fog-of-war,
+  animated blob movement, `look` ray highlights, transient `eat` highlights,
+  legend (`b:+1  a:+3  T:+10  x:-5`), coordinates, and last tool summary.
+- **Right pane:** three switchable tabs (`1`/`2`/`3` or `Tab`):
+  1. **Transcript:** turn-by-turn readable tool summaries, zero-tool warnings,
+     and streamed model narration (`j`/`k`/arrows/`PgUp`/`PgDn` to scroll,
+     `Home` for the top, `G`/`End` for the live tail).
+  2. **Event Log:** decoded `ToolActivity` feed with raw argument/result JSON
+     and position transitions.
+  3. **Stats:** live score/progress/item/tool/pump diagnostics, log file path,
+     and active CLI run configuration.
+- **Hotkeys (inactive while typing in guidance):**
+  - `Space`: play / pause
+  - `s`: stop episode early (stays open so you can review the score and log)
+  - `g`: open inline guidance input (`Enter` queues guidance, `Esc` cancels)
+  - `+` / `-`: adjust animation playback speed (`0.5x`–`8.0x`)
+  - `1`–`3` / `Tab`: switch right-pane view
+  - `j` / `k` / arrows / `PgUp` / `PgDn` / `G` / `Home`: scroll active view
+  - `q` / `Ctrl+C`: quit (immediately if finished; cooperatively cancels an
+    active turn and waits up to 5 s for cancellation)
+
+Each tab remembers its scroll position. Scroll by terminal line to inspect
+long messages and wrapped JSON. Returning to the bottom resumes live updates.
+
+The TUI exits with `0` for completed runs and intentional stops, including
+`q` and keyboard `Ctrl+C`. A provider error, unexpected loop exit or
+unfinished shutdown returns `1`. Invalid options or a missing terminal return
+`2`. A metrics write failure returns `4`. External `SIGINT` and `SIGTERM`
+request cooperative cancellation and return `130` and `143` respectively.
+If cancellation exceeds the grace period, the summary reports `unfinished`
+and the logger attempts to record an incomplete `abandoned` footer.
+
 ## Headless CLI
 
 ```sh
@@ -72,7 +121,7 @@ out long plans. For per-turn call budgets and round limits, see
 | `--top-p NUMBER` | *(unset)* | Nucleus sampling `top_p` (`0.0`–`1.0`); omitted when unset. |
 | `--reasoning-mode MODE` | `disabled` | `disabled` (sends `reasoning_effort: "none"`) or `provider_default` (omits it). |
 | `--sampling-seed INTEGER` | *(unset)* | Provider sampling seed (`0`–`4294967295`); sent as `seed` only when set. |
-| `--timeout-seconds INTEGER` | `300` | Wall-clock timeout for the episode (`1`–`86400`). |
+| `--timeout-seconds INTEGER` | `300` | Wall-clock timeout for the episode (`1`–`86400`, `pig-pen-headless` only). |
 | `--log-dir PATH` | `logs` | Directory for the JSONL log file. |
 | `--prompts FILE` | *(built-in)* | Custom JSON prompt templates (see [Prompt files](prompts.md)). |
 | `--prompt-variant NAME` | `default` | Free-form label recorded in the log header (does not alter prompts). |

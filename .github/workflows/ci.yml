@@ -38,7 +38,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        preset: [dev, release]
+        preset: [dev, release, headless]
     env:
       DEBIAN_FRONTEND: noninteractive
     steps:

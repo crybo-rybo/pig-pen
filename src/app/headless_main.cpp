@@ -1,28 +1,22 @@
 /// @file headless_main.cpp
 /// @brief CLI entry point: run one bounded episode and exit.
 ///
-/// Everything here is argv parsing, SIGINT/SIGTERM handling, incremental
-/// printing of the transcript and activity feed, and the exit-code policy
-/// from docs/running.md. Episode behavior itself lives in agent::Session.
+/// Everything here is SIGINT/SIGTERM handling, incremental printing of the
+/// transcript and activity feed, and the exit-code policy from
+/// docs/running.md. Option parsing lives in core::parse_cli_options and
+/// episode behavior lives in agent::Session.
 #include "agent/prompt_file.hpp"
 #include "agent/session.hpp"
+#include "core/cli_options.hpp"
 #include "core/episode_runner.hpp"
 
-#include <charconv>
 #include <chrono>
-#include <cmath>
 #include <csignal>
-#include <cstdint>
-#include <expected>
-#include <filesystem>
+#include <cstddef>
 #include <iomanip>
 #include <iostream>
-#include <limits>
-#include <optional>
-#include <string>
 #include <string_view>
 #include <thread>
-#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -44,221 +38,6 @@ volatile std::sig_atomic_t requested_termination_signal = 0;
 
 extern "C" void request_termination(const int signal_number) noexcept {
   requested_termination_signal = signal_number;
-}
-
-struct Options {
-  pigpen::core::Config config{};
-  std::filesystem::path log_directory{"logs"};
-  std::chrono::seconds timeout{300};
-  pigpen::agent::SessionLabels labels{};
-  std::optional<std::string> user_input{};
-  bool help{};
-};
-
-void print_usage(std::ostream &output, const std::string_view program) {
-  output << "Usage: " << program << R"( --model NAME [options]
-
-Run a bounded pig-pen episode against an OpenAI-compatible model server.
-
-Options:
-  --base-url URL            Model endpoint (default: http://127.0.0.1:11434/v1)
-  --model NAME              Exact model identifier sent to the server (required)
-  --seed INTEGER            Deterministic world seed (default: 0)
-  --turns INTEGER           Episode turn budget, 1..10000 (default: 20)
-  --max-tool-rounds INTEGER Tool rounds per turn, 1..64 (default: 5)
-  --max-output-tokens INT   Max output tokens per request, 1..131072 (default: 2048)
-  --temperature NUMBER      Sampling temperature, 0.0..2.0 (default: 0.0)
-  --top-p NUMBER            Nucleus sampling top_p, 0.0..1.0 (default: unset)
-  --sampling-seed INTEGER   Provider sampling seed, 0..4294967295 (default: unset)
-  --reasoning-mode MODE     Reasoning mode: disabled or provider_default (default: disabled)
-  --log-dir PATH            JSONL output directory (default: logs)
-  --timeout-seconds INTEGER Overall episode timeout, 1..86400 (default: 300)
-  --hidden-values           Omit item values from the system prompt
-  --no-reward-feedback      Hide numeric reward and score from eat results
-  --opaque-look             Report occupied cells as 'something'
-  --prompts FILE            JSON prompt templates (default: the built-in text)
-  --prompt-variant NAME     Label recorded in the metrics header
-  --input TEXT              Human guidance queued for the first turn
-  --help                    Show this help and exit
-
-Values may also use --option=value. PIGPEN_API_KEY supplies an optional API key.
-
-Exit codes: 0 success, 1 runtime error, 2 invalid options, 3 timeout,
-            4 metrics error, 5 no decoded world-tool calls, 130 SIGINT,
-            143 SIGTERM. Signals request graceful cancellation and log finalization.
-)";
-}
-
-/// @brief Parses `--option value` and `--option=value`; errors exit 2.
-/// @note `--help` skips the required-value checks so it works on its own.
-[[nodiscard]] std::expected<Options, std::string> parse_options(const int argc,
-                                                                char **argv) {
-  using Result = std::expected<void, std::string>;
-  Options options;
-  auto &config = options.config;
-
-  for (int index = 1; index < argc; ++index) {
-    const std::string_view argument{argv[index]};
-    if (!argument.starts_with("--")) {
-      return std::unexpected("unexpected positional argument: " +
-                             std::string{argument});
-    }
-    const auto equals = argument.find('=');
-    const std::string name{argument.substr(0, equals)};
-    const auto inline_value = equals == std::string_view::npos
-                                  ? std::optional<std::string_view>{}
-                                  : argument.substr(equals + 1);
-
-    const auto value = [&]() -> std::expected<std::string_view, std::string> {
-      if (inline_value && !inline_value->empty()) {
-        return *inline_value;
-      }
-      if (!inline_value && index + 1 < argc &&
-          !std::string_view{argv[index + 1]}.starts_with("--")) {
-        return argv[++index];
-      }
-      return std::unexpected(name + " requires a value");
-    };
-    const auto flag = [&](bool &target, const bool setting) -> Result {
-      if (inline_value) {
-        return std::unexpected(name + " does not take a value");
-      }
-      target = setting;
-      return {};
-    };
-    const auto text = [&](auto &target) -> Result {
-      return value().transform(
-          [&](const std::string_view parsed) { target = std::string{parsed}; });
-    };
-    // from_chars rejects signs for unsigned targets, so "-1" cannot wrap.
-    const auto integer = [&](auto &target, const std::uint64_t minimum,
-                             const std::uint64_t maximum) -> Result {
-      const auto parsed = value();
-      if (!parsed) {
-        return std::unexpected(parsed.error());
-      }
-      std::uint64_t number{};
-      const auto *const end = parsed->data() + parsed->size();
-      if (const auto [last, error] =
-              std::from_chars(parsed->data(), end, number);
-          error != std::errc{} || last != end || number < minimum ||
-          number > maximum) {
-        return std::unexpected(name + " must be in the range " +
-                               std::to_string(minimum) + ".." +
-                               std::to_string(maximum));
-      }
-      target = static_cast<std::remove_cvref_t<decltype(target)>>(number);
-      return {};
-    };
-    const auto bounded_number =
-        [&](auto &target, const double minimum, const double maximum,
-            const std::string_view range_label) -> Result {
-      const auto parsed = value();
-      if (!parsed) {
-        return std::unexpected(parsed.error());
-      }
-      double number{};
-      const auto *const end = parsed->data() + parsed->size();
-      if (const auto [last, error] =
-              std::from_chars(parsed->data(), end, number);
-          error != std::errc{} || last != end || !std::isfinite(number) ||
-          number < minimum || number > maximum) {
-        return std::unexpected(name + " must be a finite number in the range " +
-                               std::string{range_label});
-      }
-      target = number;
-      return {};
-    };
-    const auto reasoning_mode = [&]() -> Result {
-      const auto parsed = value();
-      if (!parsed) {
-        return std::unexpected(parsed.error());
-      }
-      if (*parsed == "disabled") {
-        config.reasoning_mode = pigpen::core::ReasoningMode::disabled;
-        return {};
-      }
-      if (*parsed == "provider_default") {
-        config.reasoning_mode = pigpen::core::ReasoningMode::provider_default;
-        return {};
-      }
-      return std::unexpected(
-          "--reasoning-mode must be disabled or provider_default");
-    };
-
-    constexpr auto u32_max = std::numeric_limits<std::uint32_t>::max();
-    Result result;
-    if (name == "--help") {
-      result = flag(options.help, true);
-    } else if (name == "--hidden-values") {
-      result = flag(config.known_item_values, false);
-    } else if (name == "--no-reward-feedback") {
-      result = flag(config.reward_feedback, false);
-    } else if (name == "--opaque-look") {
-      result = flag(config.opaque_look, true);
-    } else if (name == "--base-url") {
-      result = text(config.base_url);
-    } else if (name == "--model") {
-      result = text(config.model);
-    } else if (name == "--log-dir") {
-      result = text(options.log_directory);
-    } else if (name == "--prompts") {
-      result = text(options.labels.prompt_file);
-    } else if (name == "--prompt-variant") {
-      result = text(options.labels.prompt_variant);
-    } else if (name == "--input") {
-      result = text(options.user_input);
-    } else if (name == "--seed") {
-      result =
-          integer(config.seed, 0, std::numeric_limits<std::uint64_t>::max());
-    } else if (name == "--sampling-seed") {
-      result = integer(config.sampling_seed.emplace(), 0, u32_max);
-    } else if (name == "--turns") {
-      result = integer(config.turn_budget, 1, pigpen::core::turn_budget_limit);
-    } else if (name == "--max-tool-rounds") {
-      result =
-          integer(config.max_tool_rounds, 1, pigpen::core::tool_rounds_limit);
-    } else if (name == "--max-output-tokens") {
-      result = integer(config.max_output_tokens, 1,
-                       pigpen::core::max_output_tokens_limit);
-    } else if (name == "--temperature") {
-      result = bounded_number(config.temperature, 0.0, 2.0, "0.0..2.0");
-    } else if (name == "--top-p") {
-      double parsed_top_p{};
-      result = bounded_number(parsed_top_p, 0.0, 1.0, "0.0..1.0");
-      if (result) {
-        config.top_p = parsed_top_p;
-      }
-    } else if (name == "--reasoning-mode") {
-      result = reasoning_mode();
-    } else if (name == "--timeout-seconds") {
-      std::uint32_t seconds{};
-      result = integer(seconds, 1, 86'400);
-      options.timeout = std::chrono::seconds{seconds};
-    } else {
-      result = std::unexpected("unknown option: " + name);
-    }
-    if (!result) {
-      return std::unexpected(std::move(result.error()));
-    }
-  }
-
-  if (options.help) {
-    return options;
-  }
-  if (config.base_url.empty()) {
-    return std::unexpected("--base-url cannot be empty");
-  }
-  if (config.model.empty()) {
-    return std::unexpected("--model is required");
-  }
-  if (options.log_directory.empty()) {
-    return std::unexpected("--log-dir cannot be empty");
-  }
-  if (options.labels.prompt_variant.empty()) {
-    return std::unexpected("--prompt-variant cannot be empty");
-  }
-  return options;
 }
 
 [[nodiscard]] std::string_view
@@ -332,9 +111,13 @@ void print_updates(const pigpen::agent::Session &session,
 
 /// @brief Pumps one session to completion and maps the outcome to an exit
 /// code.
-[[nodiscard]] int run(const Options &options) {
-  auto created = pigpen::agent::Session::create(
-      options.config, options.log_directory, options.labels);
+[[nodiscard]] int run(const pigpen::core::CliOptions &options) {
+  const pigpen::agent::SessionLabels labels{
+      .prompt_variant = options.prompt_variant,
+      .prompt_file = options.prompt_file,
+  };
+  auto created = pigpen::agent::Session::create(options.config,
+                                                options.log_directory, labels);
   if (!created) {
     std::cerr << "startup error: " << created.error() << '\n';
     return runtime_error_exit;
@@ -364,7 +147,7 @@ void print_updates(const pigpen::agent::Session &session,
     std::cout << "unset";
   }
   std::cout << " prompts=";
-  if (const auto &file = options.labels.prompt_file) {
+  if (const auto &file = labels.prompt_file) {
     std::cout << std::quoted(file->string());
   } else {
     std::cout << "built-in";
@@ -472,18 +255,21 @@ int main(const int argc, char **argv) {
     return runtime_error_exit;
   }
   const std::string_view program = argc > 0 ? argv[0] : "pig-pen-headless";
-  auto options = parse_options(argc, argv);
+  auto options = pigpen::core::parse_cli_options(
+      argc, argv, pigpen::core::CliMode::headless);
   if (!options) {
     std::cerr << "option error: " << options.error() << "\n\n";
-    print_usage(std::cerr, program);
+    pigpen::core::print_cli_usage(std::cerr, program,
+                                  pigpen::core::CliMode::headless);
     return usage_error_exit;
   }
   if (options->help) {
-    print_usage(std::cout, program);
+    pigpen::core::print_cli_usage(std::cout, program,
+                                  pigpen::core::CliMode::headless);
     return 0;
   }
   // The option itself parsed, so a bad file gets its own message, not usage.
-  if (const auto &file = options->labels.prompt_file) {
+  if (const auto &file = options->prompt_file) {
     auto prompts = pigpen::agent::load_prompt_file(*file);
     if (!prompts) {
       std::cerr << "option error: " << prompts.error() << '\n';

@@ -34,6 +34,16 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release"
       }
+    },
+    {
+      "name": "headless",
+      "displayName": "Headless",
+      "description": "Debug headless-only build without FTXUI",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "PIGPEN_BUILD_TUI": false
+      }
     }
   ],
   "buildPresets": [
@@ -44,6 +54,10 @@
     {
       "name": "release",
       "configurePreset": "release"
+    },
+    {
+      "name": "headless",
+      "configurePreset": "headless"
     }
   ],
   "testPresets": [
@@ -66,6 +80,11 @@
       "name": "release",
       "inherits": "base",
       "configurePreset": "release"
+    },
+    {
+      "name": "headless",
+      "inherits": "base",
+      "configurePreset": "headless"
     }
   ]
 }

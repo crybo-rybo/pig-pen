@@ -30,6 +30,7 @@ include(Catch)
 # MetricsWriter) through pigpen_agent but never include a scry header.
 add_executable(
   pigpen_tests
+    tests/cli_options_tests.cpp
     tests/episode_runner_tests.cpp
     tests/metrics_writer_tests.cpp
     tests/prompt_file_tests.cpp
@@ -46,6 +47,10 @@ target_link_libraries(
   PRIVATE Catch2::Catch2WithMain nlohmann_json::nlohmann_json pigpen_agent
           pigpen_ui
 )
+if(PIGPEN_BUILD_TUI)
+  target_sources(pigpen_tests PRIVATE tests/tui_app_tests.cpp)
+  target_link_libraries(pigpen_tests PRIVATE pigpen_tui)
+endif()
 # The prompt file tests read the checked-in prompts/ directory.
 target_compile_definitions(
   pigpen_tests
@@ -69,6 +74,24 @@ pigpen_target(pigpen_reflection_tests)
 catch_discover_tests(pigpen_reflection_tests)
 
 add_test(NAME pigpen_headless_help COMMAND pig-pen-headless --help)
+if(PIGPEN_BUILD_TUI)
+  if(UNIX)
+    add_test(
+      NAME pigpen_tui_integration
+      COMMAND
+        "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/tui_integration_tests.py"
+        "$<TARGET_FILE:pig-pen>"
+    )
+    set_tests_properties(pigpen_tui_integration PROPERTIES TIMEOUT 60)
+  endif()
+  add_test(NAME pigpen_tui_help COMMAND pig-pen --help)
+  add_test(NAME pigpen_tui_requires_model COMMAND pig-pen)
+  set_tests_properties(
+    pigpen_tui_requires_model
+    PROPERTIES PASS_REGULAR_EXPRESSION "--model is required"
+  )
+endif()
 
 # Pass only when the headless binary prints the expected diagnostic.
 function(pigpen_headless_rejects name diagnostic)

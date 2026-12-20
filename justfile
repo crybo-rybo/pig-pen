@@ -3,17 +3,23 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 default: build
 
 configure profile="dev":
-    cmake --preset {{profile}}
+    cmake --preset {{quote(profile)}}
 
 build profile="dev": (configure profile)
-    cmake --build --preset {{profile}}
+    cmake --build --preset {{quote(profile)}}
 
 test profile="dev": (build profile)
-    ctest --preset {{profile}}
+    ctest --preset {{quote(profile)}}
 
+[positional-arguments]
+run profile="dev" *args: (configure profile)
+    cmake --build --preset {{quote(profile)}} --target pig-pen
+    ./build/"$1"/pig-pen "${@:2}"
+
+[positional-arguments]
 run-headless profile="dev" *args: (configure profile)
-    cmake --build --preset {{profile}} --target pig-pen-headless
-    ./build/{{profile}}/pig-pen-headless {{args}}
+    cmake --build --preset {{quote(profile)}} --target pig-pen-headless
+    ./build/"$1"/pig-pen-headless "${@:2}"
 
 # Same pinned versions as .github/workflows/ci.yml.
 clang_format := "uvx clang-format@22.1.8"
@@ -36,10 +42,10 @@ lint:
     {{ruff}} check tests
 
 # Everything GitHub runs on a PR. Reuses fetched deps in build/<preset>/.
-ci: fmt-check lint (ci-build-test "dev") (ci-build-test "release")
+ci: fmt-check lint (ci-build-test "dev") (ci-build-test "release") (ci-build-test "headless")
 
 [private]
 ci-build-test profile:
-    CC={{ci_cc}} CXX={{ci_cxx}} cmake --preset {{profile}} --fresh
-    cmake --build --preset {{profile}}
-    ctest --preset {{profile}}
+    CC={{ci_cc}} CXX={{ci_cxx}} cmake --preset {{quote(profile)}} --fresh
+    cmake --build --preset {{quote(profile)}}
+    ctest --preset {{quote(profile)}}
