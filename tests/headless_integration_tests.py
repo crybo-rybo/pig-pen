@@ -47,8 +47,8 @@ EXPECTED_TOOLS = [
     ("look", "Scan every cell in one direction to the wall.", DIRECTION_SCHEMA),
     ("eat", "Eat the item on the current cell, if present.", EAT_SCHEMA),
 ]
-# Scry's accounting for a turn with one requested call, valid or not.
-SCRY_ONE_CALL = {
+# harnesscpp's accounting for a turn with one requested call, valid or not.
+ONE_CALL_STATS = {
     "rounds": 1,
     "calls": 1,
     "rejected_calls": 0,
@@ -261,7 +261,7 @@ def test_valid_move(executable: str) -> None:
         "assistant_text": FINAL_TEXT,
         "attempts": 2,
         "tool_calls": 1,
-        "scry_tools": SCRY_ONE_CALL,
+        "scry_tools": ONE_CALL_STATS,
     }
     check([subset(t, expected_turn) for t in turns] == [expected_turn], f"{turns!r}")
     expected_footer = {
@@ -328,7 +328,7 @@ def test_schema_rejection_exits_5(executable: str) -> None:
         "assistant_text": INVALID_FINAL_TEXT,
         "tool_calls": 0,
         "zero_tool_turn": True,
-        "scry_tools": SCRY_ONE_CALL,
+        "scry_tools": ONE_CALL_STATS,
     }
     check([subset(t, expected_turn) for t in turns] == [expected_turn], f"{turns!r}")
     expected_footer = {

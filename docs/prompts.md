@@ -4,7 +4,7 @@ Every piece of text Pig Pen sends to the model—the system prompt, automatic
 turn instructions, and recovery notices—comes from templates defined in
 `core::PromptTemplates` (`src/core/prompt_templates.hpp`). A prompt file is a
 JSON file that overrides any subset of those templates. Tool schemas are
-derived from the reflected C++ tool contract by Scry, so prompt files don't
+derived from the reflected C++ tool contract by harnesscpp, so prompt files don't
 change them.
 
 Pass a prompt file to the CLI with `--prompts`:

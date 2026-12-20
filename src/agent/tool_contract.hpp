@@ -1,9 +1,9 @@
 /// @file tool_contract.hpp
 /// @brief The reflected model-facing contract: annotated tool arguments, and
-/// the checks that every argument and response type is one Scrydantic can
+/// the checks that every argument and response type is one schemacpp can
 /// reflect.
 ///
-/// Scry's codec, Scrydantic, derives closed JSON Schemas from these
+/// harnesscpp's codec, schemacpp, derives closed JSON Schemas from these
 /// declarations at compile time (P2996/P3394), strictly decodes incoming
 /// arguments, and encodes the typed responses declared in tool_responses.hpp.
 /// Adding or renaming a member or enumerator changes schema, decode, and encode
@@ -14,9 +14,10 @@
 #include "core/tool_responses.hpp"
 #include "world/world.hpp"
 
+#include <schemacpp/schemacpp.hpp>
+
 #include <cstdint>
 #include <optional>
-#include <scrydantic/scrydantic.hpp>
 #include <utility>
 #include <vector>
 
@@ -26,7 +27,7 @@ namespace pigpen::agent {
 /// direction.
 struct DirectionArguments {
   // clang-format off: keep the P3394 annotation visually separate from its type.
-  [[=scrydantic::description{
+  [[=schemacpp::description{
       "Cardinal direction: north, south, east, or west"}]]
   world::Direction direction;
   // clang-format on
@@ -35,7 +36,7 @@ struct DirectionArguments {
 // clang-format off: clang-format would glue the class annotation to `struct`.
 /// @brief Model-facing wire envelope for `move`: omits disengaged optionals
 /// and carries the remaining per-turn tool call budget.
-struct [[= scrydantic::skip_null]] MoveToolWireResponse {
+struct [[= schemacpp::skip_null]] MoveToolWireResponse {
   bool ok{};
   std::optional<world::ItemType> item_here{};
   world::Position position{};
@@ -45,7 +46,7 @@ struct [[= scrydantic::skip_null]] MoveToolWireResponse {
 
 /// @brief Model-facing wire envelope for `look`: sparse occupied items with
 /// exact coordinates plus the remaining per-turn tool call budget.
-struct [[= scrydantic::skip_null]] LookToolWireResponse {
+struct [[= schemacpp::skip_null]] LookToolWireResponse {
   bool ok{};
   world::Direction direction{};
   std::vector<core::LookToolItem> items{};
@@ -55,7 +56,7 @@ struct [[= scrydantic::skip_null]] LookToolWireResponse {
 
 /// @brief Model-facing wire envelope for `eat`: omits disengaged optionals
 /// and carries the remaining per-turn tool call budget.
-struct [[= scrydantic::skip_null]] EatToolWireResponse {
+struct [[= schemacpp::skip_null]] EatToolWireResponse {
   bool ok{};
   std::optional<world::ItemType> ate{};
   std::optional<world::EatFailure> reason{};
@@ -102,12 +103,12 @@ to_wire(core::EatToolResponse response,
   };
 }
 
-static_assert(scrydantic::ToolArguments<DirectionArguments>);
-static_assert(scrydantic::SupportedValue<core::MoveToolResponse>);
-static_assert(scrydantic::SupportedValue<core::LookToolResponse>);
-static_assert(scrydantic::SupportedValue<core::EatToolResponse>);
-static_assert(scrydantic::SupportedValue<MoveToolWireResponse>);
-static_assert(scrydantic::SupportedValue<LookToolWireResponse>);
-static_assert(scrydantic::SupportedValue<EatToolWireResponse>);
+static_assert(schemacpp::ToolArguments<DirectionArguments>);
+static_assert(schemacpp::SupportedValue<core::MoveToolResponse>);
+static_assert(schemacpp::SupportedValue<core::LookToolResponse>);
+static_assert(schemacpp::SupportedValue<core::EatToolResponse>);
+static_assert(schemacpp::SupportedValue<MoveToolWireResponse>);
+static_assert(schemacpp::SupportedValue<LookToolWireResponse>);
+static_assert(schemacpp::SupportedValue<EatToolWireResponse>);
 
 } // namespace pigpen::agent

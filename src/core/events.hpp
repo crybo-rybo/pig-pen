@@ -62,8 +62,9 @@ tool_outcome_name(const ToolOutcome outcome) noexcept {
 
 /// @brief One successfully decoded world-tool handler invocation and its
 /// observable world transition.
-/// @note Calls refused by Scry never enter this feed. JSON strings are exact
-/// canonical dispatch payloads; use typed fields for application behavior.
+/// @note Calls refused by harnesscpp never enter this feed. JSON strings are
+/// exact canonical dispatch payloads; use typed fields for application
+/// behavior.
 struct ToolActivity {
   std::uint64_t tick{};
   std::size_t turn{};
@@ -83,8 +84,8 @@ struct ToolActivity {
   /// Truthful cumulative world score, even when reward feedback is hidden.
   int score_after{};
 
-  /// Scry's call identity, copied from the contextual handler.
-  std::uint64_t scry_turn_id{};
+  /// harnesscpp's call identity, copied from the contextual handler.
+  std::uint64_t harness_turn_id{};
   std::string call_id{};
   std::uint32_t round{};
   std::uint32_t index{};

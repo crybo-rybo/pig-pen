@@ -68,7 +68,7 @@ def main() -> int:
 
         # Read far enough to prove that --model reached the server byte-for-byte,
         # then intentionally never send an HTTP response. This leaves a real
-        # scry turn in flight without relying on a model server.
+        # harnesscpp turn in flight without relying on a model server.
         with connection:
             connection.settimeout(10)
             request = b""

@@ -15,13 +15,12 @@ ctest --preset dev
 
 The test suite finishes in a few seconds. Once CMake has fetched dependencies,
 **no model server or internet access is needed**. Unit tests use fake
-transports and Scry's scripted loopback HTTP server, and the CLI integration
-tests send real Scry/libcurl traffic to a local Python stub. Tests need to bind
+transports and harnesscpp's scripted loopback HTTP server, and the CLI integration
+tests send real harnesscpp/libcurl traffic to a local Python stub. Tests need to bind
 to `127.0.0.1`. Unix TUI integration tests also open a pseudoterminal.
 
-Configure also checks reflection support up front: it requires GCC 16.2+ and
-Python 3, and asks Scry to probe for the P2996/P3394 reflection features Pig
-Pen relies on so unsupported toolchains fail fast before compilation.
+Configuration requires GCC 16.2+ for C++26 reflection and Python 3 for the
+integration tests.
 
 ## What's in the suite
 
@@ -31,7 +30,7 @@ CTest runs two groups of tests.
 
 - `pigpen_tests` (C++23)
 - `pigpen_reflection_tests` (C++26 + `-freflection`, containing only
-  `scry_transport_tests.cpp` so Scry headers stay isolated)
+  `harness_transport_tests.cpp` so harnesscpp headers stay isolated)
 
 `catch_discover_tests` registers each test case individually:
 
@@ -40,7 +39,7 @@ CTest runs two groups of tests.
 | `tests/cli_options_tests.cpp` | Shared CLI option parsing for both `headless` and `tui` modes, `--opt val` / `--opt=val`, flag rejection, range bounds, and usage text. |
 | `tests/world_tests.cpp` | Grid constants, seeded item placement, movement and wall collisions, `look` rays, `eat` and scoring, objective completion, and byte-for-byte seed determinism via `World::dump()`. |
 | `tests/world_tools_tests.cpp` | Flat typed tool responses plus the `opaque_look` and `reward_feedback` toggles. |
-| `tests/scry_transport_tests.cpp` | Full HTTP/libcurl round trips against `scry::testing::ScriptedServer`: compile-time reflected schemas, `skip_null` wire encoding, `calls_remaining_this_turn`, standalone registry manifests, turn call budgets across batches/turns, wire-level `tool_choice: "none"` once the budget is spent, model-visible decode errors, `top_p` and `reasoning_mode` forwarding, recoverable `FinishReason::length` truncation, exact dispatch payloads, dispatch-failure and shutdown side effects, post-completion/log-failure admission refusals, round-limit history preservation, cancellation, transport lifetime, attempt counts, formatted provider error details, and stream diagnostics (such as malformed tool arguments on an HTTP 200) reaching the turn error. |
+| `tests/harness_transport_tests.cpp` | Full HTTP/libcurl round trips against `harnesscpp::testing::ScriptedServer`: compile-time reflected schemas, `skip_null` wire encoding, `calls_remaining_this_turn`, standalone registry manifests, turn call budgets across batches/turns, wire-level `tool_choice: "none"` once the budget is spent, model-visible decode errors, `top_p` and `reasoning_mode` forwarding, recoverable `FinishReason::length` truncation, exact dispatch payloads, dispatch-failure and shutdown side effects, post-completion/log-failure admission refusals, round-limit history preservation, cancellation, transport lifetime, attempt counts, formatted provider error details, and stream diagnostics (such as malformed tool arguments on an HTTP 200) reaching the turn error. |
 | `tests/prompt_tests.cpp` | Config defaults, prompt-flag effects (including hidden values), and separation of automatic recovery notices from human guidance. |
 | `tests/episode_runner_tests.cpp` | Turn loop via scripted transport: turn budget exhaustion, pause/resume, stop cancelling an active turn, objective completion, terminal/log errors, and queued guidance. |
 | `tests/prompt_file_tests.cpp` | `prompts/default.json` matching compiled defaults, `prompts/terse.json` partial overrides, encode/decode round trips, and file/field diagnostics on unknown keys, non-string values, bad JSON, invalid placeholders, and missing files. |
@@ -62,7 +61,7 @@ Registered in `cmake/testing.cmake`:
   to exercise a metrics write failure.
 - `pigpen_headless_integration` (`tests/headless_integration_tests.py`): runs
   `pig-pen-headless` against a loopback OpenAI-compatible stub over real
-  Scry/libcurl, checking CLI flag forwarding (`--sampling-seed`,
+  harnesscpp/libcurl, checking CLI flag forwarding (`--sampling-seed`,
   `--max-output-tokens`, `--top-p`, `--reasoning-mode`), tool results returned
   to the provider, stdout, JSONL logs, exit code `0` (valid `move`), exit code
   `5` (schema-invalid calls only), `--prompts` overrides, and exit code `2` on
@@ -109,7 +108,7 @@ call; exit code `5` means the model never made a valid world-tool call (see
 > directory. `cd` into a temporary directory (or pass `--log-dir`) if you don't
 > want scratch runs mixed into the project's `logs/`.
 
-`SCRY_BUILD_TESTING_SUPPORT` tracks `PIGPEN_BUILD_TESTS`, so Scry's scripted
+`HARNESSCPP_BUILD_TESTING_SUPPORT` tracks `PIGPEN_BUILD_TESTS`, so harnesscpp's scripted
 server only links into `pigpen_reflection_tests` and never ships in production
 binaries. The Python loopback tests remain alongside it to cover CLI startup
 and OS signals end to end.

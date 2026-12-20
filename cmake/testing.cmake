@@ -1,4 +1,4 @@
-# Two Catch2 binaries (a C++23 one, and a reflection one that links scry),
+# Two Catch2 binaries (a C++23 one, and a reflection one that links harnesscpp),
 # CLI checks against the headless binary, and Python loopback tests. No model
 # server or external network needed; HTTP tests listen on loopback.
 
@@ -13,7 +13,7 @@ FetchContent_Declare(
   SYSTEM
   EXCLUDE_FROM_ALL
 )
-# The tests parse logs and manifests independently of scry's codec.
+# The tests parse logs and manifests independently of harnesscpp's codec.
 FetchContent_Declare(
   nlohmann_json
   GIT_REPOSITORY https://github.com/nlohmann/json.git
@@ -27,7 +27,7 @@ list(APPEND CMAKE_MODULE_PATH "${catch2_SOURCE_DIR}/extras")
 include(Catch)
 
 # C++23 test TUs. They link the reflection layer's objects (Session,
-# MetricsWriter) through pigpen_agent but never include a scry header.
+# MetricsWriter) through pigpen_agent but never include a harnesscpp header.
 add_executable(
   pigpen_tests
     tests/cli_options_tests.cpp
@@ -59,16 +59,16 @@ target_compile_definitions(
 pigpen_target(pigpen_tests)
 catch_discover_tests(pigpen_tests)
 
-# scry::scry carries C++26 and -freflection into these TUs.
-add_executable(pigpen_reflection_tests tests/scry_transport_tests.cpp)
+# harnesscpp::harnesscpp carries C++26 and -freflection into these TUs.
+add_executable(pigpen_reflection_tests tests/harness_transport_tests.cpp)
 target_link_libraries(
   pigpen_reflection_tests
   PRIVATE
     Catch2::Catch2WithMain
     nlohmann_json::nlohmann_json
     pigpen_agent
-    scry::scry
-    scry::testing
+    harnesscpp::harnesscpp
+    harnesscpp::testing
 )
 pigpen_target(pigpen_reflection_tests)
 catch_discover_tests(pigpen_reflection_tests)

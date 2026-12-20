@@ -3,12 +3,12 @@
 /// reflection-based tool registration; the contract is in the header.
 #include "agent/session.hpp"
 
+#include "agent/harness_transport.hpp"
 #include "agent/metrics_writer.hpp"
-#include "agent/scry_transport.hpp"
 #include "agent/world_tool_binding.hpp"
 #include "core/prompt.hpp"
 
-#include <scry/scry.hpp>
+#include <harnesscpp/harnesscpp.hpp>
 
 #include <chrono>
 #include <cmath>
@@ -24,7 +24,8 @@ struct Session::Impl {
        std::unique_ptr<MetricsWriter> initial_metrics,
        std::unique_ptr<world::World> initial_world,
        std::shared_ptr<WorldToolBinding> initial_tools,
-       scry::Harness initial_harness, scry::Conversation initial_conversation)
+       harnesscpp::Harness initial_harness,
+       harnesscpp::Conversation initial_conversation)
       : config(std::move(initial_config)),
         system_prompt(std::move(initial_system_prompt)),
         world(std::move(initial_world)), metrics(std::move(initial_metrics)),
@@ -33,11 +34,13 @@ struct Session::Impl {
         transport(
             harness, conversation,
             {.on_tool_request =
-                 [this](const scry::ToolRequest &) {
+                 [this](const harnesscpp::ToolRequest &) {
                    return tools->admit(!metrics_error.empty());
                  },
              .on_tool_call =
-                 [this](const scry::ToolCall &call) { tools->observe(call); },
+                 [this](const harnesscpp::ToolCall &call) {
+                   tools->observe(call);
+                 },
              .on_turn_finished = [this] { tools->flush_pending_activity(); }}),
         runner(
             transport, config.turn_budget,
@@ -80,9 +83,9 @@ struct Session::Impl {
   // Destruction runs in reverse: the world outlives the harness, and the
   // harness's registry releases its share of the bindings first.
   std::shared_ptr<WorldToolBinding> tools;
-  scry::Harness harness;
-  scry::Conversation conversation;
-  ScryTurnTransport transport;
+  harnesscpp::Harness harness;
+  harnesscpp::Conversation conversation;
+  HarnessTurnTransport transport;
   core::EpisodeRunner runner;
   std::string metrics_error{};
 };
@@ -119,19 +122,19 @@ Session::create(core::Config config, std::filesystem::path log_directory,
   }
   auto system_prompt = core::build_system_prompt(config);
   auto conversation =
-      scry::Conversation::create({.system_prompt = system_prompt});
+      harnesscpp::Conversation::create({.system_prompt = system_prompt});
   if (!conversation) {
     return std::unexpected(conversation.error().message);
   }
   auto world = std::make_unique<world::World>(config.seed);
   auto tools = std::make_shared<WorldToolBinding>(*world, config);
-  scry::ToolRegistry registry;
+  harnesscpp::ToolRegistry registry;
   if (auto added = registry.add(tools); !added) {
     return std::unexpected(added.error().message);
   }
   const auto *api_key = std::getenv("PIGPEN_API_KEY");
-  auto harness = scry::Harness::create(
-      scry_config(config, api_key == nullptr ? "" : api_key),
+  auto harness = harnesscpp::Harness::create(
+      harness_config(config, api_key == nullptr ? "" : api_key),
       std::move(registry));
   if (!harness) {
     return std::unexpected(harness.error().message);

@@ -1,5 +1,6 @@
 /// @file world_tool_binding.cpp
-/// @brief Toolbox registration and correlation with Scry dispatch results.
+/// @brief Toolbox registration and correlation with harnesscpp dispatch
+/// results.
 #include "agent/world_tool_binding.hpp"
 
 #include <utility>
@@ -16,7 +17,7 @@ WorldToolBinding::WorldToolBinding(world::World &world,
 WorldToolBinding::~WorldToolBinding() = default;
 
 MoveToolWireResponse
-WorldToolBinding::move(const scry::ToolCallContext &context,
+WorldToolBinding::move(const harnesscpp::ToolCallContext &context,
                        const DirectionArguments arguments) {
   const auto remaining = consume_turn_request(context.turn_id.value);
   const auto before = world_.position();
@@ -31,7 +32,7 @@ WorldToolBinding::move(const scry::ToolCallContext &context,
 }
 
 LookToolWireResponse
-WorldToolBinding::look(const scry::ToolCallContext &context,
+WorldToolBinding::look(const harnesscpp::ToolCallContext &context,
                        const DirectionArguments arguments) {
   const auto remaining = consume_turn_request(context.turn_id.value);
   const auto before = world_.position();
@@ -44,7 +45,7 @@ WorldToolBinding::look(const scry::ToolCallContext &context,
 }
 
 EatToolWireResponse
-WorldToolBinding::eat(const scry::ToolCallContext &context) {
+WorldToolBinding::eat(const harnesscpp::ToolCallContext &context) {
   const auto remaining = consume_turn_request(context.turn_id.value);
   const auto before = world_.position();
   auto response = tools_.eat();
@@ -57,9 +58,9 @@ WorldToolBinding::eat(const scry::ToolCallContext &context) {
 }
 
 std::uint32_t WorldToolBinding::consume_turn_request(
-    const std::uint64_t scry_turn_id) noexcept {
-  if (!active_scry_turn_id_ || *active_scry_turn_id_ != scry_turn_id) {
-    active_scry_turn_id_ = scry_turn_id;
+    const std::uint64_t harness_turn_id) noexcept {
+  if (!active_harness_turn_id_ || *active_harness_turn_id_ != harness_turn_id) {
+    active_harness_turn_id_ = harness_turn_id;
     turn_requests_used_ = 0;
   }
   ++turn_requests_used_;
@@ -69,7 +70,7 @@ std::uint32_t WorldToolBinding::consume_turn_request(
 }
 
 core::ToolActivity &WorldToolBinding::stage(
-    const scry::ToolCallContext &context, const core::ToolKind kind,
+    const harnesscpp::ToolCallContext &context, const core::ToolKind kind,
     const core::ToolOutcome outcome, const world::Position before) {
   return pending_.emplace(core::ToolActivity{
       .kind = kind,
@@ -79,7 +80,7 @@ core::ToolActivity &WorldToolBinding::stage(
       .before = before,
       .after = world_.position(),
       .score_after = world_.score(),
-      .scry_turn_id = context.turn_id.value,
+      .harness_turn_id = context.turn_id.value,
       .call_id = std::string{context.call_id},
       .round = context.round,
       .index = context.index,
@@ -87,26 +88,26 @@ core::ToolActivity &WorldToolBinding::stage(
   });
 }
 
-std::optional<scry::ToolRejection>
+std::optional<harnesscpp::ToolRejection>
 WorldToolBinding::admit(const bool logging_failed) const {
   if (logging_failed) {
-    return scry::ToolRejection{
+    return harnesscpp::ToolRejection{
         .model_message = "World tools are unavailable because the episode log "
                          "failed. Summarize the actions already taken."};
   }
   if (world_.all_positive_items_eaten()) {
-    return scry::ToolRejection{
+    return harnesscpp::ToolRejection{
         .model_message = "All positive-value items have been eaten. Summarize "
                          "the completed episode without more tools."};
   }
   return std::nullopt;
 }
 
-void WorldToolBinding::observe(const scry::ToolCall &call) {
-  if (!pending_ || pending_->scry_turn_id != call.turn_id.value ||
+void WorldToolBinding::observe(const harnesscpp::ToolCall &call) {
+  if (!pending_ || pending_->harness_turn_id != call.turn_id.value ||
       pending_->call_id != call.id) {
     // Unknown, undecodable, or refused calls never ran a world action, but
-    // they still spent one slot of Scry's per-turn request budget.
+    // they still spent one slot of harnesscpp's per-turn request budget.
     static_cast<void>(consume_turn_request(call.turn_id.value));
     return;
   }

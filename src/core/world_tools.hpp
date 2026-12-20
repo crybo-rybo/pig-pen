@@ -1,7 +1,7 @@
 /// @file world_tools.hpp
-/// @brief Typed world actions behind Scry's admission and budget checks.
+/// @brief Typed world actions behind harnesscpp's admission and budget checks.
 ///
-/// Plain C++23: no JSON, schema, or reflection code lives here. The Scry
+/// Plain C++23: no JSON, schema, or reflection code lives here. The harnesscpp
 /// toolbox in agent/world_tool_binding.hpp decodes tool arguments, calls these
 /// actions, and encodes their responses.
 #pragma once
@@ -12,8 +12,8 @@
 
 namespace pigpen::core {
 
-/// @brief Owns world semantics and scenario visibility; Scry owns schemas,
-/// marshalling, admission, and the per-turn limit.
+/// @brief Owns world semantics and scenario visibility; harnesscpp owns
+/// schemas, marshalling, admission, and the per-turn limit.
 class WorldTools final {
 public:
   explicit WorldTools(world::World &world, const Config &config = {});

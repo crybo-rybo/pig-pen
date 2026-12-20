@@ -11,7 +11,7 @@
 
 namespace pigpen::core {
 
-/// @brief Hard limit on tool requests per turn, enforced by Scry before
+/// @brief Hard limit on tool requests per turn, enforced by harnesscpp before
 /// dispatch; unknown tools and invalid arguments also spend this budget.
 inline constexpr std::uint32_t max_world_tool_calls_per_turn{4};
 /// @brief Inclusive upper bounds Session::create accepts.

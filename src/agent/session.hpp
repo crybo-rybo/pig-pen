@@ -1,9 +1,9 @@
 /// @file session.hpp
 /// @brief Session: the composition root and atomic reset unit.
 ///
-/// A Session owns the world, conversation, scry harness with its registered
-/// tools, episode runner, and metrics writer. There is no partial reset —
-/// starting over means destroying the session and creating a new one.
+/// A Session owns the world, conversation, harnesscpp::Harness with its
+/// registered tools, episode runner, and metrics writer. There is no partial
+/// reset — starting over means destroying the session and creating a new one.
 #pragma once
 
 #include "agent/metrics_writer.hpp"

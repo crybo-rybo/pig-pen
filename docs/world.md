@@ -2,7 +2,7 @@
 
 The simulation is a plain C++ value type (`pigpen::world::World`) with no
 knowledge of models, JSON, or networking. Typed argument and response structs
-form the model boundary, and Scry uses C++26 reflection to generate their JSON
+form the model boundary, and harnesscpp uses C++26 reflection to generate their JSON
 Schemas and serialization code at compile time.
 
 ## The grid
@@ -43,7 +43,7 @@ compilers.
 
 ## Tools
 
-The model has exactly three tools. Scry derives their JSON Schemas at compile
+The model has exactly three tools. harnesscpp derives their JSON Schemas at compile
 time from `tool_contract.hpp` and `tool_responses.hpp`:
 
 - Struct member names become JSON property names.
@@ -51,7 +51,7 @@ time from `tool_contract.hpp` and `tool_responses.hpp`:
 - Object schemas set `additionalProperties: false`, so extra arguments are
   rejected rather than ignored.
 
-Every tool call that Scry admits and decodes returns a flat reflected JSON
+Every tool call that harnesscpp admits and decodes returns a flat reflected JSON
 object with `ok`, `calls_remaining_this_turn` (remaining requests in this
 turn's budget after this call), and the tool's non-null fields. Unset optional
 fields are omitted rather than serialized as `null`. See
@@ -143,13 +143,13 @@ Response on an empty cell:
 
 ### Tool errors and limits
 
-Scry handles JSON parsing, schema validation, argument decoding, and the turn
+harnesscpp handles JSON parsing, schema validation, argument decoding, and the turn
 call budget. Each conversation turn allows at most **4** tool requests across
 all rounds and batches. Calls to unknown tools and calls with invalid arguments
 count against that budget too.
 
 Invalid and over-budget requests never reach `WorldTools` and never create
-world activity. Instead, Scry replies with an error telling the model what went
+world activity. Instead, harnesscpp replies with an error telling the model what went
 wrong (or asking it to wrap up without calling more tools):
 
 ```json
@@ -160,13 +160,13 @@ wrong (or asking it to wrap up without calling more tools):
 {"error":"tool call limit for this turn reached; respond without calling tools"}
 ```
 
-Once a turn has used its 4 requests, Scry also sends `tool_choice: "none"` on
+Once a turn has used its 4 requests, harnesscpp also sends `tool_choice: "none"` on
 that turn's follow-up requests. The tools stay declared, so the earlier tool
 history stays valid, but the server won't let the model call them. The error
 above is a backstop. You'll see it when calls past the limit come in the same
 batch, or when a server ignores `tool_choice`.
 
-Scry's admission hook also rejects further world actions (including later calls
+harnesscpp's admission hook also rejects further world actions (including later calls
 in the same batch) once either:
 
 - the objective is complete, or
@@ -177,7 +177,7 @@ Ordinary world outcomes like hitting a wall or eating an empty cell are typed
 responses, not protocol errors.
 
 Pig Pen runs with `ToolRoundLimitPolicy::complete`: when a turn hits
-`max_tool_rounds`, Scry commits the rounds that ran and preserves their
+`max_tool_rounds`, harnesscpp commits the rounds that ran and preserves their
 history, dropping any extra requested calls. The log's `turn` record notes how
 many calls were dropped, and the next turn's prompt lets the model know.
 

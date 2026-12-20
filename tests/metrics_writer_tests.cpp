@@ -68,7 +68,7 @@ TEST_CASE("metrics log contains a reconcilable header tool turn and footer") {
       .after = {.x = 4, .y = 4},
       .eaten = pigpen::world::ItemType::berry,
       .score_after = 1,
-      .scry_turn_id = 7,
+      .harness_turn_id = 7,
       .call_id = "eat-1",
       .round = 2,
       .index = 1,

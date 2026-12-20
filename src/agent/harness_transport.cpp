@@ -1,6 +1,6 @@
-/// @file scry_transport.cpp
-/// @brief ScryTurnTransport implementation; the contract is in the header.
-#include "agent/scry_transport.hpp"
+/// @file harness_transport.cpp
+/// @brief HarnessTurnTransport implementation; the contract is in the header.
+#include "agent/harness_transport.hpp"
 
 #include <functional>
 #include <optional>
@@ -11,26 +11,27 @@
 namespace pigpen::agent {
 namespace {
 
-/// @brief Map a scry finish reason to an error message; empty means the
+/// @brief Map a harnesscpp finish reason to an error message; empty means the
 /// turn completed normally.
-[[nodiscard]] std::string finish_reason_error(const scry::FinishReason reason) {
+[[nodiscard]] std::string
+finish_reason_error(const harnesscpp::FinishReason reason) {
   switch (reason) {
-  case scry::FinishReason::completed:
-  case scry::FinishReason::tool_round_limit:
-  case scry::FinishReason::length:
+  case harnesscpp::FinishReason::completed:
+  case harnesscpp::FinishReason::tool_round_limit:
+  case harnesscpp::FinishReason::length:
     return {};
-  case scry::FinishReason::tool_use:
+  case harnesscpp::FinishReason::tool_use:
     return "model response ended with an unresolved tool request";
-  case scry::FinishReason::unknown:
+  case harnesscpp::FinishReason::unknown:
     break;
   }
   return "model response ended for an unknown reason";
 }
 
-/// @brief Scry's generic message plus the sanitized provider diagnostics it
-/// carries beside it, e.g. "provider rejected the request (HTTP 404,
+/// @brief harnesscpp's generic message plus the sanitized provider diagnostics
+/// it carries beside it, e.g. "provider rejected the request (HTTP 404,
 /// openai:model_not_found)".
-[[nodiscard]] std::string describe(scry::Error error) {
+[[nodiscard]] std::string describe(harnesscpp::Error error) {
   std::string details;
   const auto add = [&details](const std::string_view detail) {
     details += details.empty() ? " (" : ", ";
@@ -50,15 +51,14 @@ namespace {
 }
 
 [[nodiscard]] core::TurnOutcome
-to_outcome(scry::Result<scry::Completion> finished) {
+to_outcome(harnesscpp::Result<harnesscpp::Completion> finished) {
   if (!finished) {
     const auto status =
-        finished.error().category == scry::ErrorCategory::cancelled
+        finished.error().category == harnesscpp::ErrorCategory::cancelled
             ? core::TurnStatus::cancelled
             : core::TurnStatus::error;
-    // Scry (through 0.11) synthesizes cancellation errors without an attempt
-    // count, even after requests reached the provider. Do not report that as
-    // zero.
+    // harnesscpp omits the attempt count on cancellation, even after
+    // requests reached the provider. Do not report that as zero.
     const auto attempts =
         status == core::TurnStatus::cancelled && finished.error().attempt == 0
             ? std::nullopt
@@ -84,17 +84,19 @@ to_outcome(scry::Result<scry::Completion> finished) {
               .calls = finished->tool_call_count,
               .rejected_calls = finished->rejected_tool_call_count,
               .round_limit_reached = finished->finish_reason ==
-                                     scry::FinishReason::tool_round_limit,
+                                     harnesscpp::FinishReason::tool_round_limit,
               .unexecuted_calls = finished->unexecuted_tool_calls.size(),
           },
-      .output_truncated = finished->finish_reason == scry::FinishReason::length,
+      .output_truncated =
+          finished->finish_reason == harnesscpp::FinishReason::length,
   };
 }
 
-/// @brief An empty std::function becomes an empty Scry callback, so Scry
-/// skips that delivery instead of calling a wrapper that does nothing.
+/// @brief An empty std::function becomes an empty harnesscpp callback, so
+/// harnesscpp skips that delivery instead of calling a wrapper that does
+/// nothing.
 template <typename Signature>
-[[nodiscard]] scry::UniqueFunction<Signature>
+[[nodiscard]] harnesscpp::UniqueFunction<Signature>
 optional_callback(std::function<Signature> callback) {
   if (!callback) {
     return nullptr;
@@ -104,32 +106,33 @@ optional_callback(std::function<Signature> callback) {
 
 } // namespace
 
-scry::Config scry_config(const core::Config &config, std::string api_key) {
+harnesscpp::Config harness_config(const core::Config &config,
+                                  std::string api_key) {
   return {
       .base_url = config.base_url,
       .api_key = std::move(api_key),
       .model = config.model,
-      .dialect = scry::ProviderDialect::openai_compatible,
+      .dialect = harnesscpp::ProviderDialect::openai_compatible,
       .sampling = {.temperature = config.temperature,
                    .top_p = config.top_p,
                    .max_tokens = config.max_output_tokens,
                    .seed = config.sampling_seed},
       .reasoning_mode = config.reasoning_mode == core::ReasoningMode::disabled
-                            ? scry::ReasoningMode::disabled
-                            : scry::ReasoningMode::provider_default,
+                            ? harnesscpp::ReasoningMode::disabled
+                            : harnesscpp::ReasoningMode::provider_default,
       .max_tool_rounds = config.max_tool_rounds,
       .max_tool_calls_per_turn = core::max_world_tool_calls_per_turn,
-      .tool_round_limit = scry::ToolRoundLimitPolicy::complete,
+      .tool_round_limit = harnesscpp::ToolRoundLimitPolicy::complete,
   };
 }
 
-ScryTurnTransport::ScryTurnTransport(scry::Harness &harness,
-                                     scry::Conversation &conversation,
-                                     ScryToolObservers observers)
+HarnessTurnTransport::HarnessTurnTransport(
+    harnesscpp::Harness &harness, harnesscpp::Conversation &conversation,
+    HarnessToolObservers observers)
     : harness_(harness), conversation_(conversation),
       observers_(std::move(observers)) {}
 
-ScryTurnTransport::~ScryTurnTransport() {
+HarnessTurnTransport::~HarnessTurnTransport() {
   if (turn_) {
     turn_->cancel();
     // Nothing downstream of this transport outlives it, so drop delivery as
@@ -140,10 +143,10 @@ ScryTurnTransport::~ScryTurnTransport() {
 }
 
 std::expected<void, std::string>
-ScryTurnTransport::send(std::string user_message,
-                        core::TurnCallbacks callbacks) {
-  // Scry clears Conversation::busy() once it ingests the terminal event, which
-  // can precede delivery of on_finished under a limited callback budget.
+HarnessTurnTransport::send(std::string user_message,
+                           core::TurnCallbacks callbacks) {
+  // harnesscpp clears Conversation::busy() once it ingests the terminal event,
+  // which can precede delivery of on_finished under a limited callback budget.
   // Replacing turn_ then would leave the old callback, which captures this,
   // connected past destruction; wait for the handle to report finished.
   if (turn_ && !turn_->finished()) {
@@ -160,7 +163,7 @@ ScryTurnTransport::send(std::string user_message,
           .on_tool_call = optional_callback(observers_.on_tool_call),
           .on_finished =
               [this, callback = std::move(callbacks.on_finished)](
-                  scry::Result<scry::Completion> finished) mutable {
+                  harnesscpp::Result<harnesscpp::Completion> finished) mutable {
                 if (observers_.on_turn_finished) {
                   observers_.on_turn_finished();
                 }
@@ -176,7 +179,7 @@ ScryTurnTransport::send(std::string user_message,
   return {};
 }
 
-bool ScryTurnTransport::cancel() noexcept {
+bool HarnessTurnTransport::cancel() noexcept {
   return turn_.has_value() && turn_->cancel();
 }
 

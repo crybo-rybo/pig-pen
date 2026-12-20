@@ -112,7 +112,7 @@ struct EpisodeObservers {
 ///
 /// Everything runs on the caller's thread: transport callbacks only stage a
 /// turn outcome, and the next tick() applies it. The transport must not
-/// deliver callbacks after the runner is destroyed (ScryTurnTransport only
+/// deliver callbacks after the runner is destroyed (HarnessTurnTransport only
 /// delivers from Session::pump() and disconnects on destruction).
 class EpisodeRunner final {
 public:

@@ -18,7 +18,7 @@ IncludeCategories:
   - Regex: '^"'
     Priority: 1
   # Fetched third-party dependencies.
-  - Regex: '^<(scry|nlohmann|ftxui|catch2)[/._>]'
+  - Regex: '^<(harnesscpp|schemacpp|nlohmann|ftxui|catch2)[/._>]'
     Priority: 2
   # C++ standard library.
   - Regex: '.*'
