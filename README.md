@@ -3,9 +3,9 @@
 Drop a local LLM into a 10×10 pen as a tiny blob and watch it try to feed itself.
 
 The blob can't see the screen. All it gets are three tools: `look`, `move`, and
-`eat` (wired up with [Scry](https://github.com/crybo-rybo/scry)). Your job is to
-sit back, watch it stumble around the pen, and see whether it hunts down the
-truffle or happily snacks on a poisonous toadstool.
+`eat` (wired up with [harnesscpp](https://github.com/crybo-rybo/harnesscpp)).
+Your job is to sit back, watch it stumble around the pen, and see whether it
+hunts down the truffle or happily snacks on a poisonous toadstool.
 
 ## How the game works
 
