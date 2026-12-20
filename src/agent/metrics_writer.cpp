@@ -6,13 +6,14 @@
 #include "core/prompt_templates.hpp"
 #include "world/world.hpp"
 
+#include <schemacpp/schemacpp.hpp>
+
 #include <cctype>
 #include <chrono>
 #include <cstdint>
 #include <ctime>
 #include <iomanip>
 #include <optional>
-#include <scrydantic/scrydantic.hpp>
 #include <sstream>
 #include <string_view>
 #include <system_error>
@@ -71,9 +72,10 @@ iso_timestamp(const std::chrono::system_clock::time_point now) {
   return result.str();
 }
 
-// One reflected aggregate per JSONL record. Scry's codec writes keys in
+// One reflected aggregate per JSONL record. schemacpp writes keys in
 // lexical order, enums by enumerator name, and each record's tag as "type".
-// Records borrow their strings from the values they describe.
+// Records borrow their strings from the values they describe. Explicit names
+// preserve the JSONL keys used by log readers before the harnesscpp rename.
 
 struct GridSize {
   int width{};
@@ -93,7 +95,7 @@ struct ScenarioRecord {
 };
 
 // clang-format off: clang-format would glue the class annotations to `struct`.
-struct [[= scrydantic::tag{"header"}]] HeaderRecord {
+struct [[= schemacpp::tag{"header"}]] HeaderRecord {
   std::string_view model{};
   std::string_view base_url{};
   double temperature{};
@@ -111,17 +113,17 @@ struct [[= scrydantic::tag{"header"}]] HeaderRecord {
   ScenarioRecord scenario{};
 };
 
-struct [[= scrydantic::tag{"tool"}]] ToolRecord {
+struct [[= schemacpp::tag{"tool"}]] ToolRecord {
   std::size_t turn{};
   std::uint64_t tick{};
-  std::uint64_t scry_turn_id{};
+  [[= schemacpp::name{"scry_turn_id"}]] std::uint64_t harness_turn_id{};
   std::string_view call_id{};
   std::uint32_t round{};
   std::uint32_t index{};
   core::ToolKind tool{};
-  /// Scry's canonical payloads, spliced verbatim after validation.
-  scrydantic::Json args{};
-  scrydantic::Json result{};
+  /// harnesscpp's canonical payloads, spliced verbatim after validation.
+  schemacpp::Json args{};
+  schemacpp::Json result{};
   world::Position before{};
   world::Position after{};
   bool action_executed{};
@@ -129,7 +131,7 @@ struct [[= scrydantic::tag{"tool"}]] ToolRecord {
   int score_after{};
 };
 
-struct [[= scrydantic::tag{"turn"}]] TurnLogRecord {
+struct [[= schemacpp::tag{"turn"}]] TurnLogRecord {
   std::uint32_t turn{};
   core::TurnStatus status{};
   std::string_view user_message{};
@@ -139,13 +141,13 @@ struct [[= scrydantic::tag{"turn"}]] TurnLogRecord {
   std::uint64_t output_tokens{};
   std::optional<std::uint32_t> attempts{};
   std::size_t tool_calls{};
-  std::optional<core::TurnToolStats> scry_tools{};
+  [[= schemacpp::name{"scry_tools"}]] std::optional<core::TurnToolStats> tool_stats{};
   bool zero_tool_turn{};
   bool output_truncated{};
   std::int64_t latency_ms{};
 };
 
-struct [[= scrydantic::tag{"footer"}]] FooterRecord {
+struct [[= schemacpp::tag{"footer"}]] FooterRecord {
   bool complete{};
   std::string_view finish_reason{};
   std::string_view error{};
@@ -164,7 +166,7 @@ using LogRecord =
 [[nodiscard]] std::expected<void, std::string>
 write_line(std::ofstream &stream, const std::filesystem::path &path,
            const LogRecord &record) {
-  const auto encoded = scrydantic::encode(record);
+  const auto encoded = schemacpp::encode(record);
   if (!encoded) {
     return std::unexpected("could not encode metrics record: " +
                            encoded.error().message);
@@ -300,7 +302,7 @@ MetricsWriter::record_tool(const core::ToolActivity &activity) {
                             ToolRecord{
                                 .turn = activity.turn,
                                 .tick = activity.tick,
-                                .scry_turn_id = activity.scry_turn_id,
+                                .harness_turn_id = activity.harness_turn_id,
                                 .call_id = activity.call_id,
                                 .round = activity.round,
                                 .index = activity.index,
@@ -342,7 +344,7 @@ MetricsWriter::record_turn(const core::TurnRecord &record) {
           .output_tokens = record.output_tokens,
           .attempts = record.attempts,
           .tool_calls = record.tool_calls,
-          .scry_tools = record.tool_stats,
+          .tool_stats = record.tool_stats,
           .zero_tool_turn = record.status == core::TurnStatus::completed &&
                             record.tool_calls == 0U,
           .output_truncated = record.output_truncated,

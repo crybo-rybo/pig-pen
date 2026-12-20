@@ -18,7 +18,7 @@ namespace pigpen::agent {
 
 /// @brief Decodes a JSON object of templates, and validates the result with
 /// core::validate_prompts().
-/// @return The templates, or the Scrydantic issues (one `<path> <reason>`
+/// @return The templates, or the schemacpp issues (one `<path> <reason>`
 /// line each, such as `$.limits must be a string`) or the validation error.
 [[nodiscard]] std::expected<core::PromptTemplates, std::string>
 decode_prompts(std::string_view json);

@@ -1,15 +1,16 @@
 /// @file prompt_file.cpp
-/// @brief Prompt file decode and encode through Scrydantic's reflected codec;
+/// @brief Prompt file decode and encode through schemacpp's reflected codec;
 /// the contract is in the header.
 #include "agent/prompt_file.hpp"
 
 #include "core/prompt.hpp"
 
+#include <schemacpp/schemacpp.hpp>
+
 #include <algorithm>
 #include <cstddef>
 #include <fstream>
 #include <iterator>
-#include <scrydantic/scrydantic.hpp>
 #include <string>
 #include <utility>
 
@@ -36,7 +37,7 @@ namespace {
 
 std::expected<core::PromptTemplates, std::string>
 decode_prompts(const std::string_view json) {
-  auto decoded = scrydantic::decode<core::PromptTemplates>(json);
+  auto decoded = schemacpp::decode<core::PromptTemplates>(json);
   if (!decoded) {
     return std::unexpected(std::move(decoded.error().message));
   }
@@ -61,7 +62,7 @@ load_prompt_file(const std::filesystem::path &path) {
 
 std::expected<std::string, std::string>
 encode_prompts(const core::PromptTemplates &prompts) {
-  auto encoded = scrydantic::encode(prompts);
+  auto encoded = schemacpp::encode(prompts);
   if (!encoded) {
     return std::unexpected("could not encode the prompt templates: " +
                            encoded.error().message);

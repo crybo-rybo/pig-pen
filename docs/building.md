@@ -8,12 +8,13 @@
 | Ninja | Used as the preset generator. |
 | GCC 16.2+ | Needed for C++26 P2996/P3394 reflection (`-std=c++26 -freflection`). GCC 16.1 has reflection bugs, and 16.0.x builds are development snapshots. |
 | Python 3 | Needed when tests are enabled (runs the CLI integration and signal tests). |
-| `libcurl` | Linked by Scry's HTTP transport. |
+| `libcurl` 7.84+ | Linked by harnesscpp's HTTP transport. |
 
 CMake automatically fetches all other dependencies at pinned versions (see
 `cmake/dependencies.cmake` and `cmake/testing.cmake`):
-[Scry](https://github.com/crybo-rybo/scry) (which pulls in
-[Scrydantic](https://github.com/crybo-rybo/scrydantic)),
+[harnesscpp v0.13.0](https://github.com/crybo-rybo/harnesscpp/tree/v0.13.0)
+(which uses an installed [schemacpp](https://github.com/crybo-rybo/schemacpp)
+package if compatible, otherwise fetching v0.10.0),
 [FTXUI](https://github.com/ArthurSonzogni/FTXUI) (when `PIGPEN_BUILD_TUI=ON`),
 and (for tests) Catch2 and `nlohmann/json`. The first configure clones them, so
 it needs network access. Subsequent configures reuse `build/<preset>/_deps`.
@@ -27,7 +28,7 @@ sudo pacman -S --needed gcc cmake ninja python curl
 ### Debian trixie / `gcc:16.2.0` container
 
 GitHub Actions builds inside the official `gcc:16.2.0` image (Debian trixie).
-The Ubuntu toolchain PPA only ships GCC 16 development snapshots, which Scry
+The Ubuntu toolchain PPA only ships GCC 16 development snapshots, which harnesscpp
 rejects. Inside `gcc:16.2.0` (or Debian trixie with GCC 16.2):
 
 ```sh
@@ -94,7 +95,7 @@ just ci                           # format + lint + dev/release/headless builds 
 | `PIGPEN_BUILD_TUI` | `ON` | Fetch FTXUI and build `pigpen_tui` + `pig-pen` (and TUI unit tests). |
 | `PIGPEN_BUILD_TESTS` | `ON` | Build both Catch2 test binaries and register CTest cases. |
 | `PIGPEN_WARNINGS_AS_ERRORS` | `ON` | Enable `-Werror` for Pig Pen sources only. |
-| `PIGPEN_SCRY_SOURCE` | *(empty)* | Deprecated alias for a local Scry checkout (kept for compatibility). |
+| `FETCHCONTENT_SOURCE_DIR_HARNESSCPP` | *(empty)* | Use a local harnesscpp checkout. |
 
 All presets enable tests and warnings as errors. The `headless` preset also
 disables the TUI. Disable both `PIGPEN_BUILD_TUI` and `PIGPEN_BUILD_TESTS`
@@ -102,31 +103,31 @@ for a minimal build that skips the presentation libraries.
 
 Only `pigpen_agent` compiles with C++26 reflection; everything else builds as
 C++23 (see [Architecture](architecture.md#build-layout)). Because `pigpen_agent`
-and Scry require GCC 16.2+, configure rejects non-GNU compilers and older GCC
-versions, and Scry probes for the exact P2996/P3394 reflection features it uses.
+and harnesscpp require GCC 16.2+, configure rejects non-GNU compilers and older GCC
+versions.
 
 Pig Pen compiles its own sources with `-Wall -Wextra -Wpedantic -Wconversion -Wshadow`.
 Fetched dependencies are included as `SYSTEM` so they keep their own warning
 settings.
 
-## Using a local Scry checkout
+## Using a local harnesscpp checkout
 
 Point CMake's standard `FetchContent` override at your local checkout (no
 Pig Pen-specific option needed):
 
 ```sh
 cmake --preset dev \
-  -DFETCHCONTENT_SOURCE_DIR_SCRY=/absolute/path/to/scry
+  -DFETCHCONTENT_SOURCE_DIR_HARNESSCPP=/absolute/path/to/harnesscpp
 ```
 
 Use an absolute path (CMake warns on relative `FETCHCONTENT_SOURCE_DIR_*`
-paths). Configure fails if the checkout doesn't export `scry::scry` or fails
-Scry's GCC 16.2 capability probe.
+paths). The checkout must export `harnesscpp::harnesscpp`.
 
-The deprecated `PIGPEN_SCRY_SOURCE` option still works as an alias (relative
-paths resolve from the project root) and prints a deprecation warning. Overrides
-stick in the preset's CMake cache; delete `build/dev/` to go back to the pinned
-commit.
+The old `FETCHCONTENT_SOURCE_DIR_SCRY` and `PIGPEN_SCRY_SOURCE` overrides
+still work with a harnesscpp checkout and print a deprecation warning.
+Relative paths for these aliases resolve from the project root. Conflicting
+overrides fail configuration. Run `cmake --preset dev --fresh` without an
+override to return to the pinned release.
 
 ## Troubleshooting
 

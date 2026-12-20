@@ -23,7 +23,7 @@ enum class TurnStatus : std::uint8_t {
   error,
 };
 
-/// Scry's completed-turn accounting, distinct from decoded world actions.
+/// harnesscpp's completed-turn accounting, distinct from decoded world actions.
 struct TurnToolStats {
   std::uint32_t rounds{};
   std::uint32_t calls{};
@@ -41,9 +41,10 @@ struct TurnOutcome {
   std::uint64_t input_tokens{};
   std::uint64_t output_tokens{};
   /// Provider requests made for the turn, retries included; 0 before the
-  /// first request. Absent when Scry omits the count, including cancellation.
+  /// first request. Absent when harnesscpp omits the count, including
+  /// cancellation.
   std::optional<std::uint32_t> attempts{};
-  /// Absent when Scry fails or cancels a turn without a Completion.
+  /// Absent when harnesscpp fails or cancels a turn without a Completion.
   std::optional<TurnToolStats> tool_stats{};
   /// True when the final assistant text reached max_output_tokens and was
   /// truncated, while the turn still committed cleanly.

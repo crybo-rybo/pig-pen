@@ -1,15 +1,15 @@
-/// @file scry_transport_tests.cpp
-/// @brief Exercise Pig Pen's real bindings and transport with all of Scry's
-/// shipping runtime (libcurl, provider codec, dispatch, and history) against a
-/// scripted HTTP server on loopback, without a model server.
-#include "agent/scry_transport.hpp"
+/// @file harness_transport_tests.cpp
+/// @brief Exercise Pig Pen's real bindings and transport with all of
+/// harnesscpp's shipping runtime (libcurl, provider codec, dispatch, and
+/// history) against a scripted HTTP server on loopback, without a model server.
+#include "agent/harness_transport.hpp"
 
 #include "agent/world_tool_binding.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <harnesscpp/testing/scripted_server.hpp>
+#include <harnesscpp/testing/streams.hpp>
 #include <nlohmann/json.hpp>
-#include <scry/testing/scripted_server.hpp>
-#include <scry/testing/streams.hpp>
 
 #include <chrono>
 #include <cstdint>
@@ -23,52 +23,52 @@
 namespace {
 
 using namespace std::chrono_literals;
+using harnesscpp::testing::openai_error_body;
+using harnesscpp::testing::openai_text_stream;
+using harnesscpp::testing::openai_tool_stream;
 using pigpen::core::TurnStatus;
-using scry::testing::openai_error_body;
-using scry::testing::openai_text_stream;
-using scry::testing::openai_tool_stream;
 
-scry::ToolRegistry
+harnesscpp::ToolRegistry
 make_registry(std::shared_ptr<pigpen::agent::WorldToolBinding> binding) {
-  scry::ToolRegistry registry;
+  harnesscpp::ToolRegistry registry;
   REQUIRE(registry.add(std::move(binding)));
   return registry;
 }
 
-scry::testing::ScriptedServer make_server() {
-  auto created = scry::testing::ScriptedServer::create();
+harnesscpp::testing::ScriptedServer make_server() {
+  auto created = harnesscpp::testing::ScriptedServer::create();
   REQUIRE(created.has_value());
   return std::move(*created);
 }
 
-scry::Harness
+harnesscpp::Harness
 make_harness(pigpen::core::Config config,
              std::shared_ptr<pigpen::agent::WorldToolBinding> binding,
-             const scry::testing::ScriptedServer &server,
+             const harnesscpp::testing::ScriptedServer &server,
              const std::size_t max_result_bytes) {
   config.base_url = server.url();
   config.model = "scripted-pig";
-  auto provider = pigpen::agent::scry_config(config);
+  auto provider = pigpen::agent::harness_config(config);
   provider.limits.max_tool_result_bytes = max_result_bytes;
   // libcurl notices a cancelled turn within this bound.
   provider.timeouts.shutdown = 20ms;
   // Reproducible backoff for the retry test.
   provider.retry.jitter_ratio = 0;
   auto created =
-      scry::Harness::create(provider, make_registry(std::move(binding)));
+      harnesscpp::Harness::create(provider, make_registry(std::move(binding)));
   REQUIRE(created.has_value());
   return std::move(*created);
 }
 
-scry::Conversation make_conversation() {
-  auto created = scry::Conversation::create();
+harnesscpp::Conversation make_conversation() {
+  auto created = harnesscpp::Conversation::create();
   REQUIRE(created.has_value());
   return std::move(*created);
 }
 
 template <typename Predicate>
-void pump_until(scry::Harness &harness, Predicate done,
-                scry::UpdateOptions options = {}) {
+void pump_until(harnesscpp::Harness &harness, Predicate done,
+                harnesscpp::UpdateOptions options = {}) {
   const auto deadline = std::chrono::steady_clock::now() + 5s;
   while (!done() && std::chrono::steady_clock::now() < deadline) {
     harness.update(options);
@@ -85,12 +85,12 @@ struct ScriptedWorld {
         harness(make_harness(config, binding, server, max_result_bytes)),
         conversation(make_conversation()),
         transport(harness, conversation,
-                  {.on_tool_request = [this](const scry::ToolRequest &)
-                       -> std::optional<scry::ToolRejection> {
+                  {.on_tool_request = [this](const harnesscpp::ToolRequest &)
+                       -> std::optional<harnesscpp::ToolRejection> {
                      return binding->admit(logging_failed);
                    },
                    .on_tool_call =
-                       [this](const scry::ToolCall &call) {
+                       [this](const harnesscpp::ToolCall &call) {
                          binding->observe(call);
                          calls.push_back(call);
                        },
@@ -118,12 +118,12 @@ struct ScriptedWorld {
 
   pigpen::world::World world{37};
   std::shared_ptr<pigpen::agent::WorldToolBinding> binding;
-  scry::testing::ScriptedServer server{make_server()};
-  scry::Harness harness;
-  scry::Conversation conversation;
-  pigpen::agent::ScryTurnTransport transport;
+  harnesscpp::testing::ScriptedServer server{make_server()};
+  harnesscpp::Harness harness;
+  harnesscpp::Conversation conversation;
+  pigpen::agent::HarnessTurnTransport transport;
   std::vector<pigpen::core::ToolActivity> activities;
-  std::vector<scry::ToolCall> calls;
+  std::vector<harnesscpp::ToolCall> calls;
   std::optional<pigpen::core::TurnOutcome> outcome;
   bool logging_failed{false};
 };
@@ -131,18 +131,18 @@ struct ScriptedWorld {
 } // namespace
 
 static_assert(
-    scrydantic::input_schema_v<pigpen::agent::DirectionArguments> ==
+    schemacpp::input_schema_v<pigpen::agent::DirectionArguments> ==
     R"({"additionalProperties":false,"properties":{"direction":{"description":"Cardinal direction: north, south, east, or west","enum":["north","south","east","west"],"type":"string"}},"required":["direction"],"type":"object"})");
 
-TEST_CASE(
-    "Scry publicly encodes typed arguments and responses for observability") {
+TEST_CASE("harnesscpp publicly encodes typed arguments and responses for "
+          "observability") {
   pigpen::world::World world{9};
   pigpen::core::WorldTools tools{world};
   const auto moved = tools.move(pigpen::world::Direction::east);
-  const auto arguments = scrydantic::encode(pigpen::agent::DirectionArguments{
+  const auto arguments = schemacpp::encode(pigpen::agent::DirectionArguments{
       .direction = pigpen::world::Direction::east});
   const auto wire = pigpen::agent::to_wire(moved, 3U);
-  const auto response = scrydantic::encode(wire);
+  const auto response = schemacpp::encode(wire);
 
   REQUIRE(arguments.has_value());
   REQUIRE(response.has_value());
@@ -169,7 +169,7 @@ TEST_CASE("world tools export their reflected contract without a harness") {
   CHECK(tools[2].at("name") == "eat");
   CHECK(tools[0].at("input_schema") ==
         nlohmann::json::parse(
-            scrydantic::input_schema_v<pigpen::agent::DirectionArguments>));
+            schemacpp::input_schema_v<pigpen::agent::DirectionArguments>));
   CHECK(tools[2].at("input_schema") ==
         nlohmann::json::parse(R"({"additionalProperties":false,)"
                               R"("properties":{},"required":[],)"
@@ -177,7 +177,8 @@ TEST_CASE("world tools export their reflected contract without a harness") {
   CHECK(world.position() == pigpen::world::World::spawn);
 }
 
-TEST_CASE("Scry bounds requested calls across batches and resets each turn") {
+TEST_CASE(
+    "harnesscpp bounds requested calls across batches and resets each turn") {
   ScriptedWorld run;
   run.enqueue(openai_tool_stream({
       {.id = "bad", .name = "move", .arguments = R"({"direction":"up"})"},
@@ -217,7 +218,7 @@ TEST_CASE("Scry bounds requested calls across batches and resets each turn") {
 
   const auto &activity = run.activities[1];
   CHECK(activity.call_id == "second");
-  CHECK(activity.scry_turn_id == run.calls[3].turn_id.value);
+  CHECK(activity.harness_turn_id == run.calls[3].turn_id.value);
   CHECK(activity.round == 2);
   CHECK(activity.index == 1);
   CHECK(activity.arguments_json == run.calls[3].arguments.text);
@@ -230,8 +231,8 @@ TEST_CASE("Scry bounds requested calls across batches and resets each turn") {
             .at("calls_remaining_this_turn") == 0);
   const auto requests = run.server.requests();
   REQUIRE(requests.size() == 3);
-  // Scry leaves tool_choice alone while budget remains. Once the budget is
-  // spent, the follow-up request forbids tool calls on the wire. It still
+  // harnesscpp leaves tool_choice alone while budget remains. Once the budget
+  // is spent, the follow-up request forbids tool calls on the wire. It still
   // declares the tools, so the earlier tool history stays valid.
   CHECK_FALSE(nlohmann::json::parse(requests[0].body).contains("tool_choice"));
   CHECK_FALSE(nlohmann::json::parse(requests[1].body).contains("tool_choice"));
@@ -263,8 +264,8 @@ TEST_CASE("Scry bounds requested calls across batches and resets each turn") {
   // A new turn gets a fresh budget, so its first request allows tools again.
   CHECK_FALSE(nlohmann::json::parse(run.server.requests()[3].body)
                   .contains("tool_choice"));
-  CHECK(run.activities.back().scry_turn_id !=
-        run.activities.front().scry_turn_id);
+  CHECK(run.activities.back().harness_turn_id !=
+        run.activities.front().harness_turn_id);
   CHECK(run.activities.back().round == 1);
   CHECK(nlohmann::json::parse(run.activities.back().result_json)
             .at("calls_remaining_this_turn") == 3);
@@ -399,8 +400,8 @@ TEST_CASE("eating the final positive item refuses later actions in the batch") {
   CHECK(history->text.find("refused") != std::string::npos);
 }
 
-TEST_CASE(
-    "Scry transport rejects overlapping sends and delivers cancellation") {
+TEST_CASE("harnesscpp transport rejects overlapping sends and delivers "
+          "cancellation") {
   ScriptedWorld run;
   run.server.enqueue({.hold = true});
   run.send();
@@ -415,10 +416,10 @@ TEST_CASE(
   CHECK_FALSE(run.transport.cancel());
 }
 
-TEST_CASE("destroying the Scry transport suppresses late delivery") {
+TEST_CASE("destroying the harnesscpp transport suppresses late delivery") {
   ScriptedWorld run;
   std::size_t completions{};
-  auto transport = std::make_unique<pigpen::agent::ScryTurnTransport>(
+  auto transport = std::make_unique<pigpen::agent::HarnessTurnTransport>(
       run.harness, run.conversation);
   run.server.enqueue({.hold = true});
   REQUIRE(transport->send(
@@ -436,13 +437,13 @@ TEST_CASE("a turn with an undelivered terminal callback blocks the next "
   ScriptedWorld run;
   std::size_t completions{};
   const auto count = [&completions](auto) { ++completions; };
-  auto transport = std::make_unique<pigpen::agent::ScryTurnTransport>(
+  auto transport = std::make_unique<pigpen::agent::HarnessTurnTransport>(
       run.harness, run.conversation);
   run.enqueue(openai_text_stream("First."));
   run.enqueue(openai_text_stream("Second."));
   REQUIRE(transport->send("One.", {.on_finished = count}));
-  // Scry ingests the terminal event and frees the conversation, but a zero
-  // callback budget holds on_finished back.
+  // harnesscpp ingests the terminal event and frees the conversation, but a
+  // zero callback budget holds on_finished back.
   const auto idle = [&run] { return !run.conversation.busy(); };
   pump_until(run.harness, idle, {.max_callbacks = 0});
   CHECK_FALSE(transport->send("Two.", {.on_finished = count}));
@@ -474,7 +475,7 @@ TEST_CASE("the provider sampling seed is sent only when configured") {
   CHECK_FALSE(sent_seed(std::nullopt).contains("seed"));
 }
 
-TEST_CASE("provider failures keep Scry's diagnostics and attempt count") {
+TEST_CASE("provider failures keep harnesscpp's diagnostics and attempt count") {
   ScriptedWorld run;
   run.server.enqueue({.status = 503});
   run.enqueue(openai_text_stream("Recovered."));
@@ -573,7 +574,7 @@ TEST_CASE("top_p and reasoning_mode are forwarded to the provider request") {
   CHECK_FALSE(configured.contains("reasoning_effort"));
 }
 
-TEST_CASE("truncated Scry completions recover cleanly without aborting") {
+TEST_CASE("truncated harnesscpp completions recover cleanly without aborting") {
   ScriptedWorld run;
   auto truncated_text = [](const std::string &text) {
     auto body = openai_text_stream(text);
@@ -606,7 +607,8 @@ TEST_CASE("truncated Scry completions recover cleanly without aborting") {
   CHECK_FALSE(run.outcome->output_truncated);
 }
 
-TEST_CASE("world side effects remain observable if Scry cannot post a result") {
+TEST_CASE(
+    "world side effects remain observable if harnesscpp cannot post a result") {
   ScriptedWorld run{{}, 1};
   run.enqueue(openai_tool_stream({
       {.id = "oversize",

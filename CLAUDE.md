@@ -4,13 +4,13 @@ Guidance for working with code in this repository.
 
 Pig Pen drops a locally hosted LLM into a deterministic 10×10 grid world where
 it can only perceive and act through three tools (`look`, `move`, `eat`),
-registered via [Scry](https://github.com/crybo-rybo/scry). Both the interactive
+registered via [harnesscpp](https://github.com/crybo-rybo/harnesscpp). Both the interactive
 FTXUI terminal UI (`pig-pen`) and the headless CLI (`pig-pen-headless`) drive
 the same world, prompts, tools, episode runner, and JSONL logger.
 
 Detailed reference docs live in `docs/`—check them before re-deriving details:
 
-- `building.md`: prerequisites, presets, CMake options, and local Scry override
+- `building.md`: prerequisites, presets, CMake options, and local harnesscpp override
 - `testing.md`: test suite breakdown and manual smoke testing with a real model
 - `world.md`: grid rules, tool schemas, call budget, and round limit
 - `prompts.md`: prompt files, placeholders, and assembly order
@@ -74,22 +74,22 @@ Preserve these invariants:
 
 - **C++26 reflection is the tool boundary, confined to `pigpen_agent`.**
   - Annotated arguments in `tool_contract.hpp` and plain response structs in
-    `core/tool_responses.hpp` form the model contract. Scry/Scrydantic derives
+    `core/tool_responses.hpp` form the model contract. schemacpp derives
     JSON Schemas at compile time and owns all encode/decode logic.
   - Adding or renaming an enum value updates the schema, decoder, and encoder
     from that single declaration.
   - `WorldTools` never touches JSON; protocol failures (unknown tool,
-    undecodable arguments) stay in Scry and never reach `WorldTools`.
+    undecodable arguments) stay in harnesscpp and never reach `WorldTools`.
   - Everything else is C++23: `pigpen_world`, `pigpen_core` (`src/core`,
     namespace `pigpen::core`), `pigpen_ui`, `pigpen_tui`, `pig-pen`,
     `pig-pen-headless`, and `pigpen_tests`.
-  - `pigpen_agent` links Scry and enables C++26 privately so neither propagates
-    to dependents. `pigpen_core` never links Scry (`<scry/...>` won't compile
+  - `pigpen_agent` links harnesscpp and enables C++26 privately so neither propagates
+    to dependents. `pigpen_core` never links harnesscpp (`<harnesscpp/...>` won't compile
     there).
   - Put code in `src/agent` only when reflection replaces hand-written
     shape/codec boilerplate, and keep public `src/agent` headers
     C++23-parseable.
-- **Callbacks run on the pump thread.** Scry owns its I/O worker; front ends
+- **Callbacks run on the pump thread.** harnesscpp owns its I/O worker; front ends
   drive `Session::pump()` from their own loop (`ftxui::Loop` with ~16 ms idle
   sleep in `pig-pen`, 1 ms idle sleep in `pig-pen-headless`). Cancellation is
   cooperative: episodes finish only when the terminal callback arrives,
@@ -101,14 +101,14 @@ Preserve these invariants:
 - **Lifetime & ownership:** The standalone tool registry shares ownership of
   the world bindings, `World` outlives the harness, and transport destruction
   cancels and disconnects delivery.
-- **Budget & round limits:** Scry enforces admission, the 4-request per-turn
-  call budget (invalid calls count too; once it is spent, Scry sends
+- **Budget & round limits:** harnesscpp enforces admission, the 4-request per-turn
+  call budget (invalid calls count too; once it is spent, harnesscpp sends
   `tool_choice: "none"`), and `ToolRoundLimitPolicy::complete`
   (preserving history). `WorldTools` owns only world semantics and visibility;
   exact activity payloads come from `on_tool_call`.
-- **Sampling seed:** `Config::sampling_seed` maps to Scry's
+- **Sampling seed:** `Config::sampling_seed` maps to harnesscpp's
   `SamplingConfig::seed`, is sent as OpenAI-compatible `seed` only when set, is
-  independent of world `seed`, is 32-bit limited by Scry, and is provider
+  independent of world `seed`, is 32-bit limited by harnesscpp, and is provider
   best-effort only.
 - **Scenario flags:** `--hidden-values`, `--no-reward-feedback`, and
   `--opaque-look` only change what the model is told; the world, score, and log

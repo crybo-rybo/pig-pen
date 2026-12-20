@@ -163,7 +163,7 @@ void print_updates(const pigpen::agent::Session &session,
     return runtime_error_exit;
   }
 
-  // Cancellation is cooperative: after stop() we keep pumping until scry
+  // Cancellation is cooperative: after stop() we keep pumping until harnesscpp
   // delivers the terminal callback, so the JSONL footer is still written. A
   // signal waits for that indefinitely; a timeout allows a finite grace period
   // so the command stays scriptable.

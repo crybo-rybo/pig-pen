@@ -7,10 +7,8 @@ project(
   LANGUAGES CXX
 )
 
-# C++26 reflection is Pig Pen's model-facing type system, and Scry's public API
-# uses it too: linking scry::scry carries -freflection. Scry's supported
-# P2996/P3394 implementation requires GCC 16.2 or newer: 16.1 has reflection
-# bugs that 16.2 fixes, and 16.0.x versions are development snapshots.
+# harnesscpp::harnesscpp supplies -freflection for the model-facing types.
+# GCC 16.2 fixes reflection bugs in 16.1. Earlier 16.0.x builds are snapshots.
 if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR
    CMAKE_CXX_COMPILER_VERSION VERSION_LESS 16.2)
   message(FATAL_ERROR "Pig Pen requires GCC 16.2 or newer with C++26 reflection")
@@ -26,7 +24,7 @@ set(
   PIGPEN_SCRY_SOURCE
   ""
   CACHE PATH
-  "Deprecated path to a local scry checkout; prefer FETCHCONTENT_SOURCE_DIR_SCRY"
+  "Deprecated path to a local harnesscpp checkout; prefer FETCHCONTENT_SOURCE_DIR_HARNESSCPP"
 )
 include(cmake/dependencies.cmake)
 
@@ -49,7 +47,7 @@ add_library(pigpen_world STATIC src/world/world.cpp)
 pigpen_target(pigpen_world)
 
 # The runtime that needs no reflection: the turn loop, prompts, and world
-# actions. It never links scry, so a <scry/...> include here cannot compile.
+# actions. It never links harnesscpp or includes its headers.
 add_library(pigpen_core STATIC
   src/core/cli_options.cpp
   src/core/episode_runner.cpp
@@ -60,20 +58,16 @@ add_library(pigpen_core STATIC
 target_link_libraries(pigpen_core PUBLIC pigpen_world)
 pigpen_target(pigpen_core)
 
-# The reflection layer: the tool contract and toolbox, the scry transport, the
-# reflected JSONL writer, the prompt file codec, and the Session that composes
-# them. Every TU here compiles as C++26 with -freflection (carried by
-# scry::scry). Scry stays PRIVATE, and so does the C++26 requirement, so
-# everything that links this library, including both front ends, stays C++23
-# and reflection-free.
+# Keep harnesscpp and C++26 private to the agent layer so front ends can
+# use Session without enabling reflection.
 add_library(pigpen_agent STATIC
   src/agent/metrics_writer.cpp
   src/agent/prompt_file.cpp
-  src/agent/scry_transport.cpp
+  src/agent/harness_transport.cpp
   src/agent/session.cpp
   src/agent/world_tool_binding.cpp
 )
-target_link_libraries(pigpen_agent PUBLIC pigpen_core PRIVATE scry::scry)
+target_link_libraries(pigpen_agent PUBLIC pigpen_core PRIVATE harnesscpp::harnesscpp)
 pigpen_target(pigpen_agent)
 target_compile_features(pigpen_agent PRIVATE cxx_std_26)
 

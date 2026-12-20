@@ -3,74 +3,49 @@
 # Upstream tests, examples, and install rules already default to off when a
 # project is not top-level, so only non-default choices are set here.
 #
-# To build against a local scry checkout instead of the pinned revision:
-#   cmake --preset dev -DFETCHCONTENT_SOURCE_DIR_SCRY=/absolute/path/to/scry
+# To build against a local harnesscpp checkout instead of the pinned revision:
+#   cmake --preset dev -DFETCHCONTENT_SOURCE_DIR_HARNESSCPP=/absolute/path/to/harnesscpp
 include(FetchContent)
 
-# scry::testing (the scripted HTTP server) is only needed by the test suite.
-set(SCRY_BUILD_TESTING_SUPPORT ${PIGPEN_BUILD_TESTS} CACHE BOOL "" FORCE)
+# harnesscpp::testing (the scripted HTTP server) is only needed by the test suite.
+set(HARNESSCPP_BUILD_TESTING_SUPPORT ${PIGPEN_BUILD_TESTS} CACHE BOOL "" FORCE)
 
-# Deprecated compatibility alias for FETCHCONTENT_SOURCE_DIR_SCRY. It resolves
-# relative paths against the project source, unlike FetchContent's
-# scope-dependent relative-path handling, and fails rather than silently
-# building the pinned revision when the checkout is invalid or conflicts.
-if(PIGPEN_SCRY_SOURCE)
-  get_filename_component(
-    PIGPEN_SCRY_SOURCE_ABSOLUTE
-    "${PIGPEN_SCRY_SOURCE}"
-    ABSOLUTE
-    BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}"
-  )
-  if(NOT EXISTS "${PIGPEN_SCRY_SOURCE_ABSOLUTE}/CMakeLists.txt")
-    message(
-      FATAL_ERROR
-      "PIGPEN_SCRY_SOURCE does not contain CMakeLists.txt: "
-      "${PIGPEN_SCRY_SOURCE_ABSOLUTE}"
-    )
-  endif()
-
-  if(FETCHCONTENT_SOURCE_DIR_SCRY)
-    get_filename_component(
-      FETCHCONTENT_SOURCE_DIR_SCRY_ABSOLUTE
-      "${FETCHCONTENT_SOURCE_DIR_SCRY}"
-      ABSOLUTE
-      BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}"
-    )
-    if(NOT PIGPEN_SCRY_SOURCE_ABSOLUTE STREQUAL
-       FETCHCONTENT_SOURCE_DIR_SCRY_ABSOLUTE)
-      message(
-        FATAL_ERROR
-        "PIGPEN_SCRY_SOURCE and FETCHCONTENT_SOURCE_DIR_SCRY select different checkouts"
-      )
+# Honor existing local overrides after the upstream rename. Resolve legacy
+# paths from the project root and reject conflicting checkouts.
+foreach(legacy IN ITEMS PIGPEN_SCRY_SOURCE FETCHCONTENT_SOURCE_DIR_SCRY)
+  if(${legacy})
+    get_filename_component(checkout "${${legacy}}" ABSOLUTE
+                           BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+    if(NOT EXISTS "${checkout}/CMakeLists.txt")
+      message(FATAL_ERROR "${legacy} does not contain CMakeLists.txt: ${checkout}")
     endif()
+    if(FETCHCONTENT_SOURCE_DIR_HARNESSCPP)
+      get_filename_component(selected "${FETCHCONTENT_SOURCE_DIR_HARNESSCPP}"
+                             ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+      if(NOT checkout STREQUAL selected)
+        message(FATAL_ERROR
+          "${legacy} and FETCHCONTENT_SOURCE_DIR_HARNESSCPP select different checkouts")
+      endif()
+    endif()
+    message(DEPRECATION
+      "${legacy} is deprecated; use FETCHCONTENT_SOURCE_DIR_HARNESSCPP")
+    set(FETCHCONTENT_SOURCE_DIR_HARNESSCPP "${checkout}")
   endif()
-
-  message(
-    DEPRECATION
-    "PIGPEN_SCRY_SOURCE is deprecated; use FETCHCONTENT_SOURCE_DIR_SCRY"
-  )
-  set(
-    FETCHCONTENT_SOURCE_DIR_SCRY
-    "${PIGPEN_SCRY_SOURCE_ABSOLUTE}"
-    CACHE PATH
-    "Use a local scry checkout instead of fetching the pinned revision"
-    FORCE
-  )
-endif()
+endforeach()
 
 FetchContent_Declare(
-  scry
-  GIT_REPOSITORY https://github.com/crybo-rybo/scry.git
-  GIT_TAG v0.11.0
+  harnesscpp
+  GIT_REPOSITORY https://github.com/crybo-rybo/harnesscpp.git
+  GIT_TAG v0.13.0
   GIT_PROGRESS TRUE
   SYSTEM
   EXCLUDE_FROM_ALL
 )
 
-FetchContent_MakeAvailable(scry)
+FetchContent_MakeAvailable(harnesscpp)
 
-if(NOT TARGET scry::scry)
-  message(FATAL_ERROR "The selected Scry source does not provide scry::scry")
+if(NOT TARGET harnesscpp::harnesscpp)
+  message(FATAL_ERROR "The selected harnesscpp source does not provide harnesscpp::harnesscpp")
 endif()
 
 if(PIGPEN_BUILD_TUI)

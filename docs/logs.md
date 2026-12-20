@@ -16,6 +16,9 @@ Each file starts with one `header` line, ends with one `footer` line, and logs
 `tool` and `turn` records in between in the order they happen. Keys are written
 in sorted order on disk (the examples below group keys for readability).
 
+The keys `scry_turn_id` and `scry_tools` retain their original names so log
+readers can process runs from before and after the move to harnesscpp.
+
 ## `header`
 
 Written when the session is created, before connecting to the model.
@@ -42,14 +45,14 @@ Written when the session is created, before connecting to the model.
 | `reasoning_mode` | `disabled` (`reasoning_effort: "none"`) or `provider_default` (omitted). |
 | `sampling_seed` | Optional provider sampling seed (`null` when unset). |
 | `max_output_tokens` | Per-request output token limit requested from the provider. |
-| `max_world_tool_calls_per_turn` | Per-turn call budget enforced by Scry (invalid calls count too). |
+| `max_world_tool_calls_per_turn` | Per-turn call budget enforced by harnesscpp (invalid calls count too). |
 
 The header captures everything needed to describe the run, though model
 sampling itself may still vary on replay even with a sampling seed.
 
 ## `tool`
 
-Written once per decoded world-tool call. Calls rejected by Scry during
+Written once per decoded world-tool call. Calls rejected by harnesscpp during
 admission, budget checks, protocol parsing, or schema validation never reach
 the world layer and don't produce a `tool` record.
 
@@ -67,9 +70,9 @@ the world layer and don't produce a `tool` record.
 | `turn` | Pig Pen episode turn number. |
 | `before`, `after` | Blob coordinates before and after the call (identical for `look`, `eat`, and wall-blocked `move`). |
 | `action_executed` | Always `true` for world records (refused calls never enter the activity feed). |
-| `scry_turn_id`, `call_id`, `round`, `index` | Metadata from Scry's tool call context (`round` is 1-based; `index` is 0-based within a batch). |
-| `args`, `result` | Exact canonical JSON payloads observed by Scry as sent to/from the provider (e.g., `"something"` under `--opaque-look`). |
-| `result_dispatched` | `false` if a world action ran but the turn failed before Scry could post its result; `args` and `result` are `null`, while `before`, `after`, and `score_after` still reflect reality. |
+| `scry_turn_id`, `call_id`, `round`, `index` | Metadata from harnesscpp's tool call context (`round` is 1-based; `index` is 0-based within a batch). |
+| `args`, `result` | Exact canonical JSON payloads observed by harnesscpp as sent to/from the provider (e.g., `"something"` under `--opaque-look`). |
+| `result_dispatched` | `false` if a world action ran but the turn failed before harnesscpp could post its result; `args` and `result` are `null`, while `before`, `after`, and `score_after` still reflect reality. |
 
 ## `turn`
 
@@ -88,14 +91,14 @@ Written and flushed once per conversation turn when it finishes.
 | Field | Description |
 |---|---|
 | `status` | `completed`, `cancelled`, or `error`. |
-| `error` | Empty on completed turns. On provider failures: Scry's message plus HTTP status, sanitized provider error code, and provider request ID when available (e.g. `provider rejected the request (HTTP 404, openai:model_not_found)`). |
+| `error` | Empty on completed turns. On provider failures: harnesscpp's message plus HTTP status, sanitized provider error code, and provider request ID when available (e.g. `provider rejected the request (HTTP 404, openai:model_not_found)`). |
 | `tool_calls` | Number of decoded world-tool calls executed in this turn. |
 | `zero_tool_turn` | `true` when the turn only produced narration or invalid tool calls. |
-| `output_truncated` | `true` when the final assistant text hit `max_output_tokens` (`finish_reason: "length"`). Scry commits the turn and the episode continues. |
+| `output_truncated` | `true` when the final assistant text hit `max_output_tokens` (`finish_reason: "length"`). harnesscpp commits the turn and the episode continues. |
 | `input_tokens`, `output_tokens` | Provider-reported token counts. |
-| `attempts` | Provider request attempts (including retries). On failure, the attempt number that failed; `0` if none were attempted; `null` when Scry doesn't report it (through Scry v0.11.0, cancelled turns omit this count). |
+| `attempts` | Provider request attempts (including retries). On failure, the attempt number that failed; `0` if none were attempted; `null` when harnesscpp doesn't report it (including cancelled turns). |
 | `latency_ms` | Locally measured turn duration. |
-| `scry_tools` | Tool stats from Scry's completion (see below), or `null` if the turn failed/cancelled without a completion. |
+| `scry_tools` | Tool stats from harnesscpp's completion (see below), or `null` if the turn failed/cancelled without a completion. |
 
 Fields inside `scry_tools`:
 
@@ -142,7 +145,7 @@ jq -r 'select(.type=="tool")
   | "\(.tick) \(.tool) \(.args) -> \(.result | tostring[0:80])"' logs/<run>.jsonl
 ```
 
-Find turns with Scry budget or admission refusals:
+Find turns with harnesscpp budget or admission refusals:
 
 ```sh
 jq -c 'select(.type=="turn" and (.scry_tools.rejected_calls // 0) > 0)' logs/<run>.jsonl
