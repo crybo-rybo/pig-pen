@@ -211,9 +211,9 @@ void print_cli_usage(std::ostream &output, const std::string_view program,
               "model server.";
   } else {
     output
-        << R"(Run a single pig-pen episode in the interactive terminal UI. The UI stays open
-after the run finishes so you can inspect the final score, transcript, and log
-path before pressing q to quit.)";
+        << R"(Run a pig-pen episode in the interactive terminal UI. The UI stays open after
+the run finishes so you can inspect the final score, transcript, and log path,
+then press r to restart with the same configuration or q to quit.)";
   }
   output << R"(
 

@@ -213,6 +213,36 @@ class TerminalTest(unittest.TestCase):
         os.write(self.master, b"q")
         self.check_exit(0, "turn_budget")
 
+    def test_restart_after_finish(self):
+        self.start()
+        self.respond(text_stream("first run done"))
+        self.read_until(b"Run finished (turn_budget)")
+        self.read_until(b"press r to restart or q to quit")
+        self.read_until(b"[r] restart")
+        (first_log,) = self.logs.glob("*.jsonl")
+
+        os.write(self.master, b"r")
+        self.respond(text_stream("second run done"))
+        self.read_until(b"Run finished (turn_budget)")
+        self.read_until(b"second run done")
+
+        logs = sorted(self.logs.glob("*.jsonl"))
+        self.assertEqual(len(logs), 2)
+        self.assertIn(first_log, logs)
+        second_log = next(log for log in logs if log != first_log)
+
+        os.write(self.master, b"q")
+        self.read_until(b"summary finish_reason=turn_budget")
+        self.read_until(b"log_path=")
+        self.read_until(second_log.name.encode())
+        self.assertEqual(self.process.wait(timeout=5), 0)
+
+        for log in logs:
+            footer = json.loads(log.read_text().splitlines()[-1])
+            self.assertEqual(footer["type"], "footer")
+            self.assertTrue(footer["complete"])
+            self.assertEqual(footer["finish_reason"], "turn_budget")
+
 
 if __name__ == "__main__":
     executable = sys.argv.pop(1)

@@ -1,11 +1,11 @@
 /// @file tui_app.hpp
-/// @brief Interactive single-run FTXUI terminal UI for Pig Pen.
+/// @brief Interactive FTXUI terminal UI for Pig Pen.
 ///
-/// TuiApp renders one CLI-configured agent::Session, drives Session::pump()
-/// and WorldAnimationState solely from tick() on the main thread, stays open
-/// when the episode finishes so the user can inspect the score and log path,
-/// and exposes an ftxui::Component for both tui_main and offscreen Catch2
-/// tests.
+/// TuiApp renders a CLI-configured agent::Session, drives Session::pump() and
+/// WorldAnimationState solely from tick() on the main thread, stays open when
+/// the episode finishes so the user can inspect the score and log path (and
+/// optionally restart with a fresh Session), and exposes an ftxui::Component
+/// for both tui_main and offscreen Catch2 tests.
 #pragma once
 
 #include "agent/session.hpp"
@@ -18,6 +18,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -37,11 +39,19 @@ struct TuiTickResult {
   bool redraw_needed{false};
 };
 
-/// @brief FTXUI application state, layout, and input handling for one run.
+/// @brief FTXUI application state, layout, and input handling.
 class TuiApp final {
 public:
+  /// @brief Factory invoked on `r` after an episode finishes to create a fresh
+  /// Session. Replacing the Session is the atomic reset unit.
+  using SessionFactory = std::function<
+      std::expected<std::shared_ptr<agent::Session>, std::string>()>;
+
   /// @brief Construct around an already-created non-null Session.
-  explicit TuiApp(std::shared_ptr<agent::Session> session);
+  /// @param restart_session Optional factory enabling `r` to start a fresh
+  /// Session once the active episode finishes.
+  explicit TuiApp(std::shared_ptr<agent::Session> session,
+                  SessionFactory restart_session = {});
   ~TuiApp() = default;
 
   TuiApp(const TuiApp &) = delete;
@@ -71,6 +81,9 @@ public:
   [[nodiscard]] const std::string &guidance_draft() const noexcept {
     return guidance_text_;
   }
+  [[nodiscard]] const std::string &restart_error() const noexcept {
+    return restart_error_;
+  }
   [[nodiscard]] WorldAnimationState &animation() noexcept { return animation_; }
   [[nodiscard]] const WorldAnimationState &animation() const noexcept {
     return animation_;
@@ -82,6 +95,8 @@ public:
 private:
   void toggle_play_pause();
   void stop_episode();
+  void restart_episode();
+  void sync_session_state();
   void step_anim_speed(int delta);
   void open_guidance();
   void close_guidance();
@@ -100,6 +115,8 @@ private:
   [[nodiscard]] ftxui::Element render_footer() const;
 
   std::shared_ptr<agent::Session> session_{};
+  SessionFactory restart_session_{};
+  std::string restart_error_{};
   WorldAnimationState animation_{};
   agent::PumpStats last_pump_stats_{};
   std::size_t anim_speed_index_{1};

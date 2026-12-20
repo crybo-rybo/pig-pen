@@ -57,9 +57,9 @@ Launch the interactive terminal UI (`pig-pen`):
 just run dev --model YOUR_MODEL --turns 20 --seed 42
 ```
 
-Each invocation runs a single episode configured via CLI flags, logs to
-`logs/` (or `--log-dir`), and stays open when the run finishes so you can
-inspect the final score, transcript, and log path before pressing `q` to quit.
+Each invocation runs an episode configured via CLI flags, logs to `logs/` (or
+`--log-dir`), and stays open when the run finishes so you can inspect the final
+score, transcript, and log path before pressing `r` to restart or `q` to quit.
 
 Prefer a scripted, non-interactive run? Use the headless CLI:
 

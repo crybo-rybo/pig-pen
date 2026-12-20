@@ -1,10 +1,11 @@
 /// @file tui_main.cpp
-/// @brief Interactive single-run FTXUI terminal entry point (`pig-pen`).
+/// @brief Interactive FTXUI terminal entry point (`pig-pen`).
 ///
-/// Creates one CLI-configured agent::Session, drives Session::pump() and
+/// Creates a CLI-configured agent::Session, drives Session::pump() and
 /// ui::WorldAnimationState strictly on the main thread via ftxui::Loop, pauses
-/// at the end of the episode so the user can inspect the score and log path,
-/// and handles cooperative cancellation on q, Ctrl+C, SIGINT, and SIGTERM.
+/// at the end of the episode so the user can inspect the score and log path
+/// (and optionally restart with a fresh Session via `r`), and handles
+/// cooperative cancellation on q, Ctrl+C, SIGINT, and SIGTERM.
 #include "agent/prompt_file.hpp"
 #include "agent/session.hpp"
 #include "core/cli_options.hpp"
@@ -17,9 +18,12 @@
 
 #include <chrono>
 #include <csignal>
+#include <expected>
 #include <iomanip>
 #include <iostream>
+#include <memory>
 #include <pthread.h>
+#include <string>
 #include <string_view>
 #include <thread>
 #include <unistd.h>
@@ -94,25 +98,35 @@ int main(const int argc, char **argv) {
       .prompt_variant = options->prompt_variant,
       .prompt_file = options->prompt_file,
   };
-  auto created = pigpen::agent::Session::create(options->config,
-                                                options->log_directory, labels);
-  if (!created) {
-    std::cerr << "startup error: " << created.error() << '\n';
-    return runtime_error_exit;
-  }
-  const auto session = std::move(*created);
-  if (options->user_input) {
-    static_cast<void>(session->queue_user_input(*options->user_input));
-  }
-  if (!session->play()) {
-    std::cerr << "startup error: episode could not enter playing state\n";
+  const auto create_session = [&]()
+      -> std::expected<std::shared_ptr<pigpen::agent::Session>, std::string> {
+    auto created = pigpen::agent::Session::create(
+        options->config, options->log_directory, labels);
+    if (!created) {
+      return std::unexpected(std::move(created.error()));
+    }
+    if (options->user_input) {
+      static_cast<void>((*created)->queue_user_input(*options->user_input));
+    }
+    if (!(*created)->play()) {
+      return std::unexpected("episode could not enter playing state");
+    }
+    return created;
+  };
+
+  auto initial_session = create_session();
+  if (!initial_session) {
+    std::cerr << "startup error: " << initial_session.error() << '\n';
     return runtime_error_exit;
   }
 
   int termination_signal = 0;
   bool unexpected_exit = false;
+  std::shared_ptr<pigpen::agent::Session> session;
   {
-    pigpen::ui::TuiApp app(session);
+    // Move ownership into TuiApp so restarting destroys the previous Session
+    // immediately instead of keeping its worker thread alive until exit.
+    pigpen::ui::TuiApp app(std::move(*initial_session), create_session);
 
     auto screen = ftxui::ScreenInteractive::Fullscreen();
     // Handle Ctrl+C inside TuiApp so an active episode cancels cooperatively
@@ -151,6 +165,8 @@ int main(const int argc, char **argv) {
         std::this_thread::sleep_for(16ms);
       }
     }
+
+    session = app.session();
   }
 
   const auto snapshot = session->runner().snapshot();

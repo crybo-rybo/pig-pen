@@ -16,6 +16,7 @@
 #include <ftxui/screen/screen.hpp>
 
 #include <chrono>
+#include <expected>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -248,9 +249,81 @@ TEST_CASE("TuiApp stays open after the run finishes until the user quits") {
   CHECK(screen_plain_text(render_to_screen(root->Render())).find("2.0x") !=
         std::string::npos);
 
+  // Pressing r without a restart factory is a no-op.
+  CHECK(finished_output.find("[r] restart") == std::string::npos);
+  static_cast<void>(root->OnEvent(ftxui::Event::Character('r')));
+  CHECK(app.session() == session);
+
   // Pressing q exits immediately once finished.
   static_cast<void>(root->OnEvent(ftxui::Event::Character('q')));
   CHECK(app.ready_to_exit());
+}
+
+TEST_CASE("pressing r after a finished run restarts with a fresh Session") {
+  TempDirGuard temp{tui_test_log_dir()};
+  auto first_session = make_test_session(temp.path, 11);
+  const auto first_log_path = first_session->metrics_path();
+
+  int factory_calls = 0;
+  bool fail_next_restart = true;
+  pigpen::ui::TuiApp app(
+      first_session,
+      [&]() -> std::expected<std::shared_ptr<pigpen::agent::Session>,
+                             std::string> {
+        ++factory_calls;
+        if (fail_next_restart) {
+          fail_next_restart = false;
+          return std::unexpected("could not open metrics log");
+        }
+        return make_test_session(temp.path, 11);
+      });
+  const auto root = app.component();
+
+  // Pressing r before the episode finishes does nothing.
+  static_cast<void>(root->OnEvent(ftxui::Event::Character('r')));
+  CHECK(factory_calls == 0);
+  CHECK(app.session() == first_session);
+
+  // Change tab and speed, and finish the run.
+  static_cast<void>(root->OnEvent(ftxui::Event::Character('2')));
+  static_cast<void>(root->OnEvent(ftxui::Event::Character('+')));
+  static_cast<void>(root->OnEvent(ftxui::Event::Character('s')));
+  static_cast<void>(app.tick(0.1));
+  REQUIRE(first_session->runner().snapshot().state ==
+          pigpen::core::RunState::finished);
+
+  const auto finished_output =
+      screen_plain_text(render_to_screen(root->Render()));
+  CHECK(finished_output.find("press r to restart or q to quit") !=
+        std::string::npos);
+  CHECK(finished_output.find("[r] restart") != std::string::npos);
+
+  // A failed restart keeps the finished session intact and surfaces the error.
+  static_cast<void>(root->OnEvent(ftxui::Event::Character('r')));
+  CHECK(factory_calls == 1);
+  CHECK(app.session() == first_session);
+  CHECK(app.restart_error() == "could not open metrics log");
+  CHECK(screen_plain_text(render_to_screen(root->Render()))
+            .find("Restart error: could not open metrics log") !=
+        std::string::npos);
+
+  // A subsequent successful restart swaps in a fresh Session, clears the
+  // error, and preserves the active tab and animation speed.
+  static_cast<void>(root->OnEvent(ftxui::Event::Character('r')));
+  CHECK(factory_calls == 2);
+  CHECK(app.session() != first_session);
+  CHECK(app.session()->metrics_path() != first_log_path);
+  CHECK(app.session()->runner().snapshot().state ==
+        pigpen::core::RunState::idle);
+  CHECK(app.restart_error().empty());
+  CHECK(app.active_tab() == pigpen::ui::TuiTab::event_log);
+  CHECK(app.tick(0.2).redraw_needed);
+
+  const auto restarted_output =
+      screen_plain_text(render_to_screen(root->Render()));
+  CHECK(restarted_output.find("Restart error:") == std::string::npos);
+  CHECK(restarted_output.find("Run finished") == std::string::npos);
+  CHECK(restarted_output.find("2.0x") != std::string::npos);
 }
 
 TEST_CASE("closed guidance ignores typing and Enter") {
