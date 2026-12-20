@@ -11,10 +11,6 @@ build profile="dev": (configure profile)
 test profile="dev": (build profile)
     ctest --preset {{profile}}
 
-run profile="dev" *args: (configure profile)
-    cmake --build --preset {{profile}} --target pig-pen
-    ./build/{{profile}}/pig-pen {{args}}
-
 run-headless profile="dev" *args: (configure profile)
     cmake --build --preset {{profile}} --target pig-pen-headless
     ./build/{{profile}}/pig-pen-headless {{args}}
@@ -24,9 +20,8 @@ clang_format := "uvx clang-format@22.1.8"
 ruff := "uvx ruff@0.16.1"
 
 # The compilers for `ci`: CC and CXX when set. Else gcc and g++ (GCC 16.2 or
-# later, as in the gcc:16.2.0 CI image). On macOS, Apple Clang compiles SDL3's
-# Objective-C (GCC lacks -fobjc-arc) and Homebrew's g++-16 compiles the C++.
-ci_cc := env("CC", if os() == "macos" { "/usr/bin/cc" } else { "gcc" })
+# later, as in the gcc:16.2.0 CI image; Homebrew GCC 16 on macOS).
+ci_cc := env("CC", if os() == "macos" { "gcc-16" } else { "gcc" })
 ci_cxx := env("CXX", if os() == "macos" { "g++-16" } else { "g++" })
 
 fmt:
@@ -41,7 +36,7 @@ lint:
     {{ruff}} check tests
 
 # Everything GitHub runs on a PR. Reuses fetched deps in build/<preset>/.
-ci: fmt-check lint (ci-build-test "dev") (ci-build-test "release") (ci-build-test "headless")
+ci: fmt-check lint (ci-build-test "dev") (ci-build-test "release")
 
 [private]
 ci-build-test profile:

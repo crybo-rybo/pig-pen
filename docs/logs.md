@@ -1,6 +1,6 @@
 # Logs
 
-Every CLI or GUI session writes a JSONL log file:
+Every session writes a JSONL log file:
 
 ```
 logs/<timestamp>-<model>-<seed>.jsonl
@@ -33,7 +33,7 @@ Written when the session is created, before connecting to the model.
 
 | Field | Description |
 |---|---|
-| `prompt_variant` | Value of `--prompt-variant`, or the selected GUI preset name. |
+| `prompt_variant` | Value of `--prompt-variant` (default `"default"`). |
 | `prompt_file` | Path passed to `--prompts`, or `null` when using built-in templates. |
 | `prompts` | Full set of prompt templates used for the run (a valid prompt file; see [Replaying prompts from a log](prompts.md#replaying-prompts-from-a-log)). |
 | `system_prompt` | Rendered system prompt sent to the model. |
@@ -121,8 +121,8 @@ When `scry_tools` is `null` (turn failed or cancelled without a completion),
 `complete: true` means the episode reached a normal terminal state
 (`turn_budget`, `objective_complete`, `stopped`, `cancelled`, or `error`).
 
-If the session is cut short mid-episode (process exit, window close, or GUI
-**Reset**), the writer still emits a footer with `"complete": false` and
+If the session is cut short mid-episode (early teardown or process exit), the
+writer still emits a footer with `"complete": false` and
 `"finish_reason": "abandoned"`. Footers are final—nothing is written after one,
 and a footer is never written twice.
 

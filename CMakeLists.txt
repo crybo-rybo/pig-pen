@@ -19,7 +19,6 @@ endif()
 # Pig Pen uses no C++ modules; skip the per-TU module dependency scan.
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
-option(PIGPEN_BUILD_GUI "Build the Dear ImGui application" ON)
 option(PIGPEN_BUILD_TESTS "Build pig-pen's test suite" ON)
 option(PIGPEN_WARNINGS_AS_ERRORS "Treat warnings in pig-pen code as errors" ON)
 set(
@@ -76,82 +75,19 @@ target_link_libraries(pigpen_agent PUBLIC pigpen_core PRIVATE scry::scry)
 pigpen_target(pigpen_agent)
 target_compile_features(pigpen_agent PRIVATE cxx_std_26)
 
-# ImGui-free UI logic shared by the GUI and the tests.
-if(PIGPEN_BUILD_GUI OR PIGPEN_BUILD_TESTS)
-  add_library(
-    pigpen_ui STATIC
-      src/ui/gui_options.cpp
-      src/ui/tool_format.cpp
-      src/ui/world_animation.cpp
-  )
-  target_link_libraries(pigpen_ui PUBLIC pigpen_core)
-  pigpen_target(pigpen_ui)
-endif()
+# Front-end-agnostic presentation helpers (animation timeline and tool
+# summary formatting) shared by interactive front ends and the tests.
+add_library(
+  pigpen_ui STATIC
+    src/ui/tool_format.cpp
+    src/ui/world_animation.cpp
+)
+target_link_libraries(pigpen_ui PUBLIC pigpen_core)
+pigpen_target(pigpen_ui)
 
 add_executable(pig-pen-headless src/app/headless_main.cpp)
 target_link_libraries(pig-pen-headless PRIVATE pigpen_agent)
 pigpen_target(pig-pen-headless)
-
-if(PIGPEN_BUILD_GUI)
-  find_package(OpenGL REQUIRED)
-
-  add_library(
-    pigpen_imgui STATIC
-      "${imgui_SOURCE_DIR}/imgui.cpp"
-      "${imgui_SOURCE_DIR}/imgui_draw.cpp"
-      "${imgui_SOURCE_DIR}/imgui_tables.cpp"
-      "${imgui_SOURCE_DIR}/imgui_widgets.cpp"
-      "${imgui_SOURCE_DIR}/misc/cpp/imgui_stdlib.cpp"
-      "${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp"
-      "${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp"
-  )
-  target_include_directories(
-    pigpen_imgui
-    SYSTEM PUBLIC
-      "${imgui_SOURCE_DIR}"
-      "${imgui_SOURCE_DIR}/backends"
-      "${imgui_SOURCE_DIR}/misc/cpp"
-  )
-  target_link_libraries(pigpen_imgui PUBLIC SDL3::SDL3 OpenGL::GL)
-  target_compile_definitions(
-    pigpen_imgui
-    PUBLIC $<$<PLATFORM_ID:Darwin>:GL_SILENCE_DEPRECATION>
-  )
-
-  set(PIGPEN_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
-  set(PIGPEN_EMBEDDED_FONTS_HEADER "${PIGPEN_GENERATED_DIR}/ui/embedded_fonts.hpp")
-  set(PIGPEN_EMBEDDED_FONTS_SOURCE "${PIGPEN_GENERATED_DIR}/ui/embedded_fonts.cpp")
-  set(PIGPEN_UI_FONT_TTF "${imgui_SOURCE_DIR}/misc/fonts/Roboto-Medium.ttf")
-  set(PIGPEN_MONO_FONT_TTF "${imgui_SOURCE_DIR}/misc/fonts/Cousine-Regular.ttf")
-
-  add_custom_command(
-    OUTPUT "${PIGPEN_EMBEDDED_FONTS_HEADER}" "${PIGPEN_EMBEDDED_FONTS_SOURCE}"
-    COMMAND
-      "${CMAKE_COMMAND}"
-      "-DUI_FONT_PATH=${PIGPEN_UI_FONT_TTF}"
-      "-DMONO_FONT_PATH=${PIGPEN_MONO_FONT_TTF}"
-      "-DOUT_HEADER=${PIGPEN_EMBEDDED_FONTS_HEADER}"
-      "-DOUT_SOURCE=${PIGPEN_EMBEDDED_FONTS_SOURCE}"
-      -P "${PROJECT_SOURCE_DIR}/cmake/embed_font.cmake"
-    DEPENDS
-      "${PROJECT_SOURCE_DIR}/cmake/embed_font.cmake"
-      "${PIGPEN_UI_FONT_TTF}"
-      "${PIGPEN_MONO_FONT_TTF}"
-    COMMENT "Embedding UI TrueType fonts"
-    VERBATIM
-  )
-
-  add_executable(
-    pig-pen
-      src/app/main.cpp
-      src/ui/app_ui.cpp
-      "${PIGPEN_EMBEDDED_FONTS_SOURCE}"
-      "${PIGPEN_EMBEDDED_FONTS_HEADER}"
-  )
-  target_include_directories(pig-pen PRIVATE "${PIGPEN_GENERATED_DIR}")
-  target_link_libraries(pig-pen PRIVATE pigpen_imgui pigpen_ui pigpen_agent)
-  pigpen_target(pig-pen)
-endif()
 
 if(PIGPEN_BUILD_TESTS)
   include(cmake/testing.cmake)

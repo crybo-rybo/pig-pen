@@ -1,23 +1,25 @@
 # Architecture
 
-Pig Pen is a C++23 application organized into four layers and two thin entry
-points. Only `src/agent` uses C++26 reflection, and it is the only layer that
+Pig Pen is a C++23 application organized into four layers and a thin CLI entry
+point. Only `src/agent` uses C++26 reflection, and it is the only layer that
 depends on Scry. That separation lets almost everything be tested without a
-window or a model server.
+model server.
 
 ```
-src/app/main.cpp              src/app/headless_main.cpp
-        │  SDL3 + ImGui loop          │  argv parsing, signals, stdout
-        ▼                             ▼
-   src/ui/  ─────────────►  agent::Session  ◄─────────────
-   AppUi, WorldAnimation          │
-                                  ├── core::EpisodeRunner   turn loop, play/pause/stop
-                                  ├── ScryTurnTransport ──► scry::Harness ──► HTTP
-                                  ├── core::WorldTools      typed actions and visibility
-                                  ├── WorldToolBinding      Scry toolbox over WorldTools
-                                  ├── core::ToolActivity    typed semantics + exact payloads
-                                  ├── MetricsWriter         reflected JSONL
-                                  └── world::World          the simulation
+src/app/headless_main.cpp   (argv parsing, signals, stdout)
+        │
+        ▼
+  agent::Session
+        ├── core::EpisodeRunner   turn loop, play/pause/stop
+        ├── ScryTurnTransport ──► scry::Harness ──► HTTP
+        ├── core::WorldTools      typed actions and visibility
+        ├── WorldToolBinding      Scry toolbox over WorldTools
+        ├── core::ToolActivity    typed semantics + exact payloads
+        ├── MetricsWriter         reflected JSONL
+        └── world::World          the simulation
+
+src/ui/                     (front-end-agnostic animation & tool formatting)
+        └── links only pigpen_core
 ```
 
 ## `src/world` — the simulation
@@ -36,7 +38,7 @@ Scry, so including `<scry/...>` here won't compile.
 
 | Unit | Responsibility |
 |---|---|
-| `config.hpp` | `Config`: endpoint, model, seed, budgets, visibility flags, and prompt templates shared by both front ends. |
+| `config.hpp` | `Config`: endpoint, model, seed, budgets, visibility flags, and prompt templates. |
 | `prompt_templates.hpp` | `PromptTemplates`: every piece of text sent to the model, with built-in defaults. |
 | `prompt_render.cpp` | `{name}` template syntax (`{{` / `}}` escape literals). One scanner drives both `check_template` and `render_template` so they can't drift. |
 | `prompt.cpp` | `validate_prompts`, system prompt rendering from `Config`, and per-turn prompt assembly (human guidance is appended verbatim and never template-expanded). |
@@ -119,9 +121,7 @@ unavailable when a turn fails or cancels without a completion).
 
 `Session` owns the world, conversation, Scry harness and tools, runner, and
 metrics writer together. There is no partial reset: restarting destroys the
-`Session` and builds a fresh one (which is exactly what the GUI **Reset**
-button does, and why editing settings shows a pending-reset banner instead of
-mutating an active run).
+`Session` and builds a fresh one.
 
 `Session` keeps `World` at a stable address that outlives the harness, while
 sharing ownership of the tool bindings with the registry. On destruction, it
@@ -135,32 +135,26 @@ enforces upper bounds on turn budget, tool rounds, and max output tokens.
 ### Front-end pumping
 
 `Session::pump()` gives the Scry harness up to 2 ms and 32 callbacks per call,
-then ticks the runner. Both front ends drive it from their main loop:
-
-- The GUI calls `pump()` once per frame.
-- The CLI calls `pump()` in a loop, sleeping 1 ms when idle.
+then ticks the runner. Front ends drive it from their own main loop (the CLI
+calls `pump()` in a loop, sleeping 1 ms when idle).
 
 Scry owns its background I/O worker, while all application callbacks and tools
-run exclusively on the pump thread—neither front end blocks waiting for HTTP.
+run exclusively on the pump thread—the caller never blocks waiting for HTTP.
 Cancellation is cooperative for the same reason: `stop()` requests transport
 cancellation, and the episode only finishes once the terminal callback arrives
 so the JSONL footer is always written before exit.
 
-## `src/ui` — Dear ImGui layer
+## `src/ui` — front-end-agnostic presentation helpers
 
-`AppUi` owns the `std::shared_ptr<Session>`, top bar, settings state, and panel
-drawing. `WorldAnimationState` turns bursts of tool activity into a timed visual
-queue so actions play back sequentially instead of teleporting, and
-`tool_format` formats typed tool activities into concise Transcript summaries.
-Because neither depends on ImGui or wall clocks, `tests/world_animation_tests.cpp`
-and `tests/tool_format_tests.cpp` test them headless. `pigpen_ui` compiles
-`WorldAnimationState`, `tool_format`, and `gui_options` once and links into both
-the GUI and the test binary.
+`WorldAnimationState` turns bursts of tool activity into a timed visual queue
+so actions play back sequentially instead of teleporting, and `tool_format`
+formats typed tool activities into concise transcript summaries. Because
+neither depends on a toolkit or wall clocks, `tests/world_animation_tests.cpp`
+and `tests/tool_format_tests.cpp` test them directly. `pigpen_ui` compiles
+`WorldAnimationState` and `tool_format` and links only `pigpen_core`.
 
-## `src/app` — entry points
+## `src/app` — entry point
 
-- `main.cpp`: SDL3, OpenGL, and ImGui setup plus the frame loop—nothing
-  application-specific.
 - `headless_main.cpp`: CLI argument parsing, `SIGINT`/`SIGTERM` handling
   (setting only a `volatile sig_atomic_t`), incremental stdout printing, and
   the exit-code policy in [Running Pig Pen](running.md#exit-codes).
@@ -177,7 +171,7 @@ boundary:
 | `pigpen_world` | C++23 | `src/world` |
 | `pigpen_core` | C++23 | `src/core` |
 | `pigpen_agent` | C++26 + `-freflection` | `src/agent` |
-| `pigpen_ui` | C++23 | `gui_options.cpp`, `tool_format.cpp`, `world_animation.cpp` (links only `pigpen_core`) |
+| `pigpen_ui` | C++23 | `tool_format.cpp`, `world_animation.cpp` (links only `pigpen_core`) |
 
 Because `pigpen_core` never links `scry::scry`, the C++23/reflection boundary
 is enforced by the build rather than convention. `pigpen_agent` links Scry and

@@ -30,7 +30,7 @@ struct VisualEffect {
 /// @brief Replays the append-only activity feed one timed step at a time, so
 /// a burst of tool calls reads as a sequence rather than a teleport.
 ///
-/// Time is supplied by the caller, which keeps the type free of ImGui and
+/// Time is supplied by the caller, which keeps the type free of front-end and
 /// wall-clock dependencies and lets the tests drive it directly.
 class WorldAnimationState final {
 public:

@@ -50,7 +50,7 @@ public:
   Session &operator=(const Session &) = delete;
 
   /// @brief Drive the harness, then tick the runner. Call from the front
-  /// end's own loop — the GUI once per frame, the CLI in a tight loop.
+  /// end's own loop.
   /// @note The harness gets a 2 ms time budget and at most 32 callbacks per
   /// pump, so no single pass can stall a frame.
   [[nodiscard]] PumpStats pump();
